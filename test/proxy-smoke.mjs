@@ -10,7 +10,8 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import zlib from "node:zlib";
-import { rewriteHtml, encodeOrigin, decodeOrigin, isForcedToken, isPrivateHost, isProxyTargetAllowed, handleProxy, isBotChallenge, PROXY_PREFIX, proxifyUrl, rewriteJs } from "../lib/proxy.js";
+import { rewriteHtml, encodeOrigin, decodeOrigin, isForcedToken, isPrivateHost, isProxyTargetAllowed, handleProxy, isBotChallenge, isSelfProxyRequest, fetchTarget, setCookieStore, PROXY_PREFIX, proxifyUrl, rewriteJs } from "../lib/proxy.js";
+import { createCookieStore } from "../lib/cookies.js";
 import { targetUrlFrom } from "../lib/page.js";
 
 const origin = "https://app.local";
@@ -340,6 +341,156 @@ assert.ok( !wafBody.includes("BLOCK") && !wafBody.includes("OVERLAY"), wafBody);
 assert.ok((await (await fetch(`${wafBase}/ok`)).text()).includes("OVERLAY"), "a normal page keeps the overlay");
 await new Promise((resolve) => wafProxy.close(resolve));
 await new Promise((resolve) => wafTarget.close(resolve));
+
+// ---------------------------------------------------------------------------
+// RFC 6265 jar: path scoping, cookies set on a redirect hop, and DSH's own
+// cookies. A login is only real if the jar keeps domain/path/expiry and a hop
+// to another URL carries only the cookies that match that URL.
+// ---------------------------------------------------------------------------
+const jarSeen = [];
+const jarTarget = http.createServer((req, res) => {
+  jarSeen.push({ url: req.url, cookie: req.headers.cookie || "" });
+  if (req.url === "/login") {
+    res.writeHead(200, {
+      "content-type": "text/plain",
+      "set-cookie": [
+        "sid=abc; Path=/; HttpOnly",
+        "deep=1; Path=/private",
+        "gone=1; Max-Age=0; Path=/",
+        "hostjunk=1; Domain=elsewhere.test; Path=/",
+      ],
+    });
+    return res.end("login");
+  }
+  if (req.url === "/private/start") {
+    // The hop sets its own cookie; the *destination* URL decides whether that
+    // cookie travels with the next request, not the URL that stored it.
+    res.writeHead(302, { "content-type": "text/plain", "set-cookie": "hop=1; Path=/private", location: "/public/end" });
+    return res.end();
+  }
+  res.writeHead(200, { "content-type": "text/plain" });
+  res.end("ok");
+});
+const jarPort = await listen(jarTarget);
+const jarProxy = http.createServer((req, res) => { handleProxy(req, res, "").catch(() => { try { res.destroy(); } catch {} }); });
+const jarProxyPort = await listen(jarProxy);
+const jarBase = `http://127.0.0.1:${jarProxyPort}${PROXY_PREFIX}/${encodeOrigin(`http://127.0.0.1:${jarPort}`)}`;
+const jarHit = (path) => jarSeen.filter((hit) => hit.url === path).pop() || { cookie: "" };
+
+await (await fetch(`${jarBase}/login`)).text();
+assert.ok(!/sid=abc|deep=1/.test(jarHit("/login").cookie), "the login request starts without the site's cookies");
+
+await (await fetch(`${jarBase}/public/page`)).text();
+const publicHit = jarHit("/public/page");
+assert.match(publicHit.cookie, /sid=abc/, "a Path=/ cookie reaches every path");
+assert.ok(!/deep=1/.test(publicHit.cookie), "a Path=/private cookie stays out of /public");
+assert.ok(!/gone=1/.test(publicHit.cookie), "Max-Age=0 is never stored");
+assert.ok(!/hostjunk=1/.test(publicHit.cookie), "a cookie for a foreign Domain is ignored");
+assert.ok(!/__spw_|sidepanel_render|dsh_session/.test(publicHit.cookie), "DSH's own cookies never reach the target");
+
+await (await fetch(`${jarBase}/private/x`)).text();
+const privateHit = jarHit("/private/x");
+assert.match(privateHit.cookie, /deep=1/, "a Path=/private cookie reaches /private/x");
+assert.ok(privateHit.cookie.indexOf("deep=1") < privateHit.cookie.indexOf("sid=abc"), `the longer path comes first (${privateHit.cookie})`);
+
+await (await fetch(`${jarBase}/private/start`)).text();
+const landing = jarHit("/public/end");
+assert.ok(!/hop=1/.test(landing.cookie), `a redirect hop carries only the cookies matching the new URL (${landing.cookie})`);
+await (await fetch(`${jarBase}/private/again`)).text();
+assert.match(jarHit("/private/again").cookie, /hop=1/, "the cookie set on the hop is stored and matches /private");
+
+await (await fetch(`${jarBase}/public/bridge`, { headers: { cookie: "__spw_b=3; sidepanel_render=SECRET; dsh_session=SECRET" } })).text();
+const bridgeHit = jarHit("/public/bridge");
+assert.match(bridgeHit.cookie, /b=3/, "the __spw_ bridge crosses with its prefix stripped");
+assert.ok(!/__spw_|SECRET|dsh_session|sidepanel_render/.test(bridgeHit.cookie), "neither the prefix nor DSH's cookies reach the target");
+
+await close(jarProxy);
+await close(jarTarget);
+
+// ---------------------------------------------------------------------------
+// The jar never touches DSH's own origin: the composite renderer's probe fetches
+// the plugin's own proxy route, and neither that read nor its Set-Cookie may
+// reach the jar. `useJar: false` is the explicit opt-out for any URL.
+// ---------------------------------------------------------------------------
+const dshSeen = [];
+const dshTarget = http.createServer((req, res) => {
+  dshSeen.push({ url: req.url, cookie: req.headers.cookie || "" });
+  res.writeHead(200, { "content-type": "text/plain", "set-cookie": ["dsh_secret=1; Path=/", "render=2; Path=/"] });
+  res.end("ok");
+});
+const dshPort = await listen(dshTarget);
+const dshOrigin = `http://127.0.0.1:${dshPort}`;
+assert.equal(isSelfProxyRequest(`${dshOrigin}${PROXY_PREFIX}/tok/x`), true, "the plugin's proxy route is recognised");
+assert.equal(isSelfProxyRequest(`${dshOrigin}/api/sidepanel-web/status`), true, "every plugin route is recognised");
+assert.equal(isSelfProxyRequest(`${dshOrigin}/other`), false, "a target path is not");
+
+const jarStore = createCookieStore();
+setCookieStore(jarStore);
+jarStore.setCookie("mine=1; Path=/", { url: `${dshOrigin}/` });
+
+const selfFetch = await fetchTarget(`${dshOrigin}${PROXY_PREFIX}/tok/x`, {});
+selfFetch.stream.resume();
+assert.equal(dshSeen.pop().cookie, "", "a request to DSH's own route carries no jar cookie");
+assert.deepEqual(jarStore.list().map((c) => c.name), ["mine"], "and its Set-Cookie is not stored");
+
+const plain = await fetchTarget(`${dshOrigin}/other`, { useJar: false });
+plain.stream.resume();
+assert.equal(dshSeen.pop().cookie, "", "useJar:false sends nothing from the jar");
+assert.deepEqual(jarStore.list().map((c) => c.name), ["mine"], "useJar:false stores nothing");
+
+const withJar = await fetchTarget(`${dshOrigin}/third`, {});
+withJar.stream.resume();
+assert.match(dshSeen.pop().cookie, /mine=1/, "a real target still gets its cookies");
+assert.ok(jarStore.list().some((c) => c.name === "dsh_secret"), "and its Set-Cookie is stored");
+await close(dshTarget);
+
+// ---------------------------------------------------------------------------
+// T8-F1: the jar decision is per hop and it is about DSH's origin, not a path.
+//   - a 302 from a real target into DSH's own origin drops the jar;
+//   - a real target whose own path looks like ours keeps its cookies.
+// ---------------------------------------------------------------------------
+const hopJar = createCookieStore();
+setCookieStore(hopJar);
+const dshHits = [];
+const dshLike = http.createServer((req, res) => {
+  dshHits.push({ url: req.url, cookie: req.headers.cookie || "" });
+  res.writeHead(200, { "content-type": "text/plain", "set-cookie": "dsh_hidden=1; Path=/" });
+  res.end("dsh");
+});
+const dshLikePort = await listen(dshLike);
+const dshLikeOrigin = `http://127.0.0.1:${dshLikePort}`;
+hopJar.setCookie("sid=1; Path=/", { url: `${dshLikeOrigin}/` });
+
+const redirector = http.createServer((req, res) => {
+  res.writeHead(302, { location: `${dshLikeOrigin}${PROXY_PREFIX}/tok/landing` });
+  res.end();
+});
+const redirectorPort = await listen(redirector);
+const redirected = await fetchTarget(`http://127.0.0.1:${redirectorPort}/start`, { selfOrigin: dshLikeOrigin });
+redirected.stream.resume();
+assert.equal(dshHits.pop().cookie, "", "a 302 into DSH's origin carries no jar cookie");
+assert.ok(!hopJar.list().some((c) => c.name === "dsh_hidden"), "and its Set-Cookie is not stored");
+
+const apiNamedHits = [];
+const apiNamed = http.createServer((req, res) => {
+  apiNamedHits.push({ url: req.url, cookie: req.headers.cookie || "" });
+  res.writeHead(200, { "content-type": "text/plain", "set-cookie": "site_cookie=yes; Path=/" });
+  res.end("target");
+});
+const apiNamedPort = await listen(apiNamed);
+const apiNamedUrl = `http://127.0.0.1:${apiNamedPort}/api/sidepanel-web/p/real`;
+const apiFetch = await fetchTarget(apiNamedUrl, { selfOrigin: dshLikeOrigin });
+apiFetch.stream.resume();
+assert.match(apiNamedHits.pop().cookie, /sid=1/, "a real target keeps its jar when its path looks like ours");
+assert.ok(hopJar.list().some((c) => c.name === "site_cookie"), "and its Set-Cookie is stored");
+
+// Without knowing DSH's origin, a plugin-looking path stays out (safety net).
+const legacyFetch = await fetchTarget(apiNamedUrl, {});
+legacyFetch.stream.resume();
+assert.ok(!/sid=1/.test(apiNamedHits.pop().cookie), "without selfOrigin a plugin-looking path keeps the jar out");
+await close(redirector);
+await close(apiNamed);
+await close(dshLike);
 
 console.log("proxy-smoke: ok");
 console.log("  importmap:", importmap.imports["rc-ui"]);

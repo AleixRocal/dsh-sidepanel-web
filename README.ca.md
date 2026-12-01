@@ -54,6 +54,7 @@ Tria el botó, el camp o la targeta de què parles, escriu què cal canviar i in
 - [Ús](#ús)
 - [Configuració](#configuració)
 - [Com funciona](#com-funciona)
+- [Sessions i mode humà](#sessions-i-mode-humà)
 - [Preguntes freqüents](#preguntes-freqüents)
 - [Captures](#captures)
 - [Captures i privacitat](#captures-i-privacitat)
@@ -111,12 +112,14 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 
 | URL | Portador | Què et dona |
 | --- | --- | --- |
-| `localhost`, `*.localhost`, `*.local`, IP privades, loopback i link-local | **Natiu** — proxy same-origin | La pàgina i el seu DOM reals, totalment interactius, amb l'overlay d'anotació; accepta certificats autosignats; les galetes viuen en un pot per origen. |
+| `localhost`, `*.localhost`, `*.local`, IP privades, loopback i link-local | **Natiu** — proxy same-origin | La pàgina i el seu DOM reals, totalment interactius, amb l'overlay d'anotació; accepta certificats autosignats; les galetes viuen al pot RFC 6265 del host (domini, camí i expiració). |
 | Qualsevol altra pàgina `http(s)` | **Remot** — CDP | Un Chromium real al host renderitza la pàgina; els fotogrames i l'entrada es transmeten al panell. Funciona amb `X-Frame-Options`, CSP i logins del perfil del navegador. |
 
 **Portador natiu.** DSH baixa la pàgina, en reescriu les URL i hi injecta un petit shim i l'overlay d'anotació, de manera que la pàgina queda same-origin amb DSH i es pot inspeccionar i clicar com una pestanya normal. HTML, CSS, JS, imatges i crides d'API passen pel proxy; `fetch`, `XMLHttpRequest`, `history.pushState`/`replaceState` i `window.open` s'hi queden; les URL de `<script type="importmap">` es reescriuen; els noms d'acció com `data-action="family"` no es toquen. Les WebSockets/HMR no es proxien.
 
 **Portador remot.** El Chromium del host carrega la pàgina de veritat i envia els fotogrames al panell; clics, roda, escriptura i arrossegaments es reenvien. És el portador per a llocs públics, pàgines que es neguen a ser incrustades i llocs amb login.
+
+**Portador app (DSH Desktop).** Quan la finestra de DSH Desktop exposa el bridge `globalThis.dshDesktop.browser`, una pàgina pública s'obre en un `<webview>` de l'app en lloc del screencast CDP: mateixa finestra, partició pròpia i cap Chromium del host pel mig. El portador es diu `app` al codi (`AppNativePanel`) perquè en aquest repo «natiu» ja vol dir l'iframe/proxy. El host presta el webview per lease (`acquire`/`release`) i el panell l'adjunta; si el bridge no hi és o el webview no arriba a `dom-ready`, es cau al portador CDP. Les galetes d'aquest webview són les de la partició que retorni el host — vegeu [Sessions i mode humà](#sessions-i-mode-humà).
 
 **Commutar.** La vista nativa té un botó **Vista remota (CDP)**. La vista remota ofereix **Vista nativa (proxy)** per a hosts locals i **Força la vista nativa (insegur)** per a qualsevol altre origen, recordat per origen. Forçar una pàgina pública pel proxy comparteix l'origen de DSH amb aquella pàgina: fes-ho només amb llocs de confiança.
 
@@ -227,11 +230,17 @@ Les opcions es posen al patch del perfil, sota la fila del plugin:
 | `chromePath` | auto-detect | Ruta absoluta a un navegador basat en Chromium. També es pot fixar des de l'engranatge del panell; `DSH_SIDEPANEL_CHROME`, `DSH_CHROME_PATH`, `CHROME_PATH` i `PUPPETEER_EXECUTABLE_PATH` també es tenen en compte. |
 | `headless` | `true` | Arrenca el navegador del host sense finestra. |
 | `autoLaunch` | `true` | Arrenca un navegador quan no hi ha cap endpoint CDP. |
+| `humanMode` | `true` | Presenta el navegador arrencat com un Chrome humà: UA i client hints coherents, locale i zona horària fixats, `navigator.webdriver` fals. |
+| `locale` | host | Locale fixat a cada pàgina i enviat com a `Accept-Language` (p. ex. `ca-ES`). Buit = el de l'amfitrió. |
+| `ua` | buit | User agent personalitzat. Buit = derivat de la versió real de Chrome; un UA que no sigui de Chrome s'ignora. |
+| `timezone` | host | Zona horària fixada a cada pàgina (p. ex. `Europe/Madrid`). Buit = la de l'amfitrió. |
 | `wsUrl` | buit | Endpoint CDP explícit (`ws://127.0.0.1:port/devtools/browser/…`). |
 | `cdpUrl` | buit | Endpoint HTTP de depuració d'un navegador existent, p. ex. `http://127.0.0.1:9222`; es resol via `/json/version`. |
 | `profileDir` | `~/.local/share/dsh-sidepanel-web/profile` | Directori del perfil del navegador (persistent: les sessions sobreviuen als reinicis). |
 | `homeUrl` | `https://www.deepseek.com` | Primera pàgina quan arrenca el navegador. |
 | `device` | `responsive` | Preset d'emulació: `responsive`, `desktop`, `laptop`, `tablet`, `mobile`, `android`. |
+| `cookieStore` | `~/.local/state/dsh-sidepanel-web/cookies.json` | Fitxer del pot de galetes del portador natiu. Canviar-lo purga el pot anterior. |
+| `persistentCookies` | `true` | Desa les galetes del portador natiu al disc perquè els logins sobrevisquin a un reinici (`false` = només memòria, no s'escriu res). |
 | `pollMs` | `1200` | Interval de sondeig de captures per al mode stream llegat. |
 | `quality` | `82` | Qualitat JPEG per al mode stream llegat. |
 | `streamMode` | `screencast` | `screencast` o `poll` (mode stream llegat). |
@@ -264,6 +273,18 @@ En prémer **Insereix**, el host captura una vista de la pàgina, torna a posar 
 - **Meitat client** (`lib/client.js`): la pestanya, la barra d'adreces, els portadors natiu/remot, la targeta de nota, la inserció al composer i els diccionaris EN/ES.
 
 Una explicació més profunda de la integració amb DSH Web (slots, registre de pestanyes, portadors, descoberta de navegador) és a [`docs/browser-integration.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/browser-integration.md).
+
+## Sessions i mode humà
+
+**Galetes del portador natiu.** El proxy comparteix origen amb DSH, així que la botiga de galetes del navegador no serveix per a un lloc proxificat: les ha de reproduir el host. `lib/cookies.js` implementa el que un login real necessita —domini, camí, expiració, `Max-Age`/`Expires`, `Secure`, `HttpOnly`, `SameSite` i les regles `__Host-`/`__Secure-`— amb un pot indexat per (domini, camí, nom). Una galeta de domini posada a `example.test` arriba a `app.example.test` i a `auth.example.test` (SSO entre subdominis), mentre que una galeta d'amfitrió no surt mai del seu host; el path match respecta la frontera de segment (`/app` no casa amb `/application`). Les galetes de sessió també es desen, perquè un login normalment ho és.
+
+Per defecte el pot viu a `~/.local/state/dsh-sidepanel-web/cookies.json`, amb el fitxer `0600` dins d'un directori `0700`, escriptura atòmica (temporal + `rename`) i escriptures agrupades (una cada 50 ms, més un `flush()` síncron en aturar-se). Amb `persistentCookies: false` tot queda només en memòria —no es toca el disc i el fitxer anterior s'esborra—, així que el login dura el procés. `cookieStore` canvia el camí i purga el pot anterior. `GET /api/sidepanel-web/cookies` retorna només metadades (nom, domini, camí, expiració i banderes; mai valors ni el camí del fitxer) i `POST {"action":"clear"}` buida el pot.
+
+**Mode humà.** El portador CDP arrenca un Chromium que ha de poder passar un login de veritat. Amb `humanMode: true` (per defecte) el navegador es presenta com un Chrome humà: sense `--enable-automation`, amb `--disable-blink-features=AutomationControlled`, UA derivat de la versió real de Chrome (o el teu `ua`, si és un UA de Chrome), `Accept-Language` i client hints coherents amb la mateixa plataforma, `navigator.webdriver === false`, i locale i zona horària fixats (`locale`, `timezone`; per defecte, els del host). Un UA que no sigui de Chrome s'ignora i es reporta com a `uaRejected` a `/status`.
+
+Per a un captcha o un 2FA cal una finestra de veritat: **Obre una finestra visible** reinicia el navegador amb `headless: false` conservant el `profileDir`, i el panell només diu que s'ha obert quan el navegador és visible de veritat. Si apuntes el plugin a un navegador extern (`cdpUrl`/`wsUrl`), el mode humà respecta la plataforma i l'UA d'aquell navegador en lloc d'imposar-hi els del host.
+
+**Galetes del webview (portador `app`).** El webview no fa servir el pot de `lib/cookies.js`: la seva sessió és la partició que retorna el bridge. Electron tracta com a **en memòria** qualsevol partició que no comenci per `persist:`, així que un login al webview sobreviu al reinici només si el host en dona una de persistent; el plugin no hi afegeix cap prefix pel seu compte (usa exactament el que rep). Si el lloc té login i la partició no és `persist:`, fes servir el portador CDP: el seu `profileDir` sí que és persistent.
 
 ## Preguntes freqüents
 
@@ -306,13 +327,13 @@ Arrenca'l amb un perfil separat: `--user-data-dir="$HOME/.config/chrome-dsh"`. D
 <details>
 <summary><strong>On es guarden les galetes i els logins?</strong></summary>
 
-El Chromium propi del plugin fa servir el `profileDir` persistent (`~/.local/share/dsh-sidepanel-web/profile` per defecte). Si l'apuntes al teu navegador via `cdpUrl`/`wsUrl`, qui guarda el perfil i les galetes és aquell navegador.
+El portador natiu guarda les galetes al seu propi pot, `~/.local/state/dsh-sidepanel-web/cookies.json` (fitxer `0600`, directori `0700`), amb domini, camí i expiració, i el conserva entre reinicis sempre que `persistentCookies` segueixi a `true` (per defecte). Amb `persistentCookies: false` el pot viu només en memòria: el login dura el procés i al disc no hi queda res; `cookieStore` canvia el camí. El Chromium del portador CDP fa servir el `profileDir` persistent (`~/.local/share/dsh-sidepanel-web/profile` per defecte). Si apuntes el plugin al teu navegador via `cdpUrl`/`wsUrl`, qui guarda el perfil i les galetes és aquell navegador.
 </details>
 
 <details>
 <summary><strong>Funciona a DSH Desktop?</strong></summary>
 
-No. És un plugin del perfil Web; DSH Desktop fa servir un `<webview>` d'Electron i un perfil diferent.
+En part. És un plugin del perfil Web, però en una finestra de DSH Desktop que exposi el bridge `dshDesktop.browser` el panell adjunta el `<webview>` de l'app per a les pàgines públiques (portador `app`); si el bridge no hi és, es queda amb el portador CDP. El perfil i la partició del webview són els que dona el host, i les galetes només hi persisteixen si la partició comença per `persist:`.
 </details>
 
 <details>
@@ -363,10 +384,14 @@ Les captures formen part del lliurament, així que segueixen una regla dura: **c
 
 ## Limitacions
 
-- **Només Web.** DSH Desktop fa servir `<webview>` d'Electron i un altre perfil; aquest plugin no el substitueix.
+- **És un plugin del perfil Web.** En una finestra de DSH Desktop amb el bridge `dshDesktop.browser` el panell fa servir el `<webview>` de l'app (portador `app`), però la partició és la que dona el host: si no comença per `persist:`, el login del webview no sobreviu al reinici — per a llocs amb login, el portador CDP (amb `profileDir`) és l'opció persistent.
 - **El proxy és només local/dev per defecte.** Els llocs públics no es proxien; van al navegador CDP. **Força la vista nativa** és l'override explícit per origen, amb l'avís de same-origin d'adalt.
 - **WebSocket/HMR no es proxien** al portador natiu. Els servidors de desenvolupament serveixen la pàgina, però el hot reload pot no funcionar; canvia a la vista CDP.
-- **Galetes** al portador natiu viuen en un pot per origen; alguns fluxos de login poden fallar. El portador CDP fa servir el perfil del navegador.
+- **Galetes** al portador natiu viuen al pot del host (`lib/cookies.js`), amb domini, camí i expiració: un SSO entre subdominis i un reinici del procés no perden el login. El portador CDP fa servir el perfil del navegador.
+- **La llista de public suffixes és un subconjunt.** Es reconeixen les entrades multilabel que surten als logins reals (`co.uk`, `com.br`, `com.au`, `co.jp`, `github.io`…), no el PSL complet, perquè el mòdul no té dependències: un sufix desconegut s'accepta.
+- **Un `ua` que no sigui de Chrome s'ignora en silenci.** El navegador arrenca amb l'UA derivat de la seva versió real i `/status` ho diu amb `uaRejected: true`; el panell encara no mostra aquest avís.
+- **La finestra visible manté el `profileDir`.** Reiniciar per resoldre un captcha conserva les galetes, i també qualsevol estat del perfil que hi hagués.
+- **Un lloc proxificat mateix-origen pot cridar `POST /api/sidepanel-web/cookies`**, perquè el guard de DSH no hi afegeix cap fence propi. La ruta només accepta `clear`: com a molt et tanca la sessió del portador natiu, mai no llegeix cap valor (`GET` no retorna valors ni el camí del fitxer).
 - **Iframes cross-origin i shadow DOM tancat** no es poden anotar; només el contenidor.
 - **La imatge anotada és una captura nova** (un viewport de 1200 px d'ample que creix per encabir els picks, o la pàgina CDP en viu). Les pàgines locals es capturen a través del proxy amb les mateixes galetes que l'iframe, però un estat que només vivia a l'iframe — un modal obert, un formulari a mitges — pot no aparèixer-hi. Cada pick conserva el fragment d'HTML, els estils i la ruta del retall al JSON de l'anotació.
 - **La latència CDP** depèn del host i de la pàgina; el screencast té un límit de 15 fps per defecte.
