@@ -54,6 +54,7 @@ Pick the button, field or card you are talking about, write what should change, 
 - [Usage](#usage)
 - [Configuration](#configuration)
 - [How it works](#how-it-works)
+- [Sessions and human mode](#sessions-and-human-mode)
 - [FAQ](#faq)
 - [Screenshots](#screenshots)
 - [Screenshots and privacy](#screenshots-and-privacy)
@@ -108,12 +109,14 @@ The panel can render a page in two ways. You normally do not need to think about
 
 | URL | Carrier | What it gives you |
 | --- | --- | --- |
-| `localhost`, `*.localhost`, `*.local`, private/loopback/link-local IPs | **Native** — same-origin proxy | The real page and its DOM, fully interactive, with the annotation overlay; self-signed certificates are accepted; cookies live in a per-origin host jar. |
+| `localhost`, `*.localhost`, `*.local`, private/loopback/link-local IPs | **Native** — same-origin proxy | The real page and its DOM, fully interactive, with the annotation overlay; self-signed certificates are accepted; cookies live in the host's own RFC 6265 jar (domain, path and expiry). |
 | Any other `http(s)` page | **Remote** — CDP | A real Chromium on the host renders the page; frames and input are streamed into the panel. Works with `X-Frame-Options`, CSP and logins from the browser profile. |
 
 **Native carrier.** DSH fetches the page, rewrites its URLs and injects a small shim plus the annotation overlay, so the page is same-origin with DSH and can be inspected and clicked like a normal tab. HTML, CSS, JS, images and API calls stay on the proxy; `fetch`, `XMLHttpRequest`, `history.pushState`/`replaceState` and `window.open` are kept on it; `<script type="importmap">` URLs are rewritten; `data-action="family"`-style action names are left alone. WebSockets/HMR are not proxied.
 
 **Remote carrier.** The host Chromium loads the page for real and streams frames into the panel; clicks, wheel, typing and drags are forwarded. It is the carrier for public sites, pages that refuse to be framed, and sites behind a login.
+
+**App carrier (DSH Desktop).** When a DSH Desktop window exposes the `globalThis.dshDesktop.browser` bridge, a public page opens in the app's `<webview>` instead of the CDP screencast: same window, its own partition and no host Chromium round-trip. The carrier is called `app` in the code (`AppNativePanel`) because in this repo "native" already means the iframe/proxy carrier. The host lends the webview per lease (`acquire`/`release`) and the panel attaches it; without the bridge, or if the webview never reaches `dom-ready`, the panel falls back to the CDP carrier. That webview's cookies belong to the partition the host returns — see [Sessions and human mode](#sessions-and-human-mode).
 
 **Switching.** The native view has a **Remote view (CDP)** button. The remote view offers **Native view (proxy)** for local hosts and **Force native view (unsafe)** for any other origin, remembered per origin. Forcing a public page through the proxy shares DSH's origin with that page — only do it for sites you trust.
 
@@ -224,11 +227,17 @@ Set options in the profile patch, under the plugin's row:
 | `chromePath` | auto-detect | Absolute path to a Chromium-based browser. Also settable from the panel's gear icon; `DSH_SIDEPANEL_CHROME`, `DSH_CHROME_PATH`, `CHROME_PATH` and `PUPPETEER_EXECUTABLE_PATH` are honoured too. |
 | `headless` | `true` | Launch the host browser without a window. |
 | `autoLaunch` | `true` | Start a browser when no CDP endpoint is available. |
+| `humanMode` | `true` | Presents the launched browser as a human Chrome: coherent UA and client hints, pinned locale and time zone, `navigator.webdriver` false. |
+| `locale` | host | Locale pinned on every page and sent as `Accept-Language` (e.g. `ca-ES`). Empty = the host's. |
+| `ua` | empty | Custom user agent. Empty = derived from the real Chrome version; a UA that is not a Chrome UA is ignored. |
+| `timezone` | host | Time zone pinned on every page (e.g. `Europe/Madrid`). Empty = the host's. |
 | `wsUrl` | empty | Explicit CDP endpoint (`ws://127.0.0.1:port/devtools/browser/…`). |
 | `cdpUrl` | empty | HTTP debugging endpoint of an existing browser, e.g. `http://127.0.0.1:9222`; resolved through `/json/version`. |
 | `profileDir` | `~/.local/share/dsh-sidepanel-web/profile` | Browser profile directory (persistent: logins survive restarts). |
 | `homeUrl` | `https://www.deepseek.com` | First page when the browser starts. |
 | `device` | `responsive` | Emulation preset: `responsive`, `desktop`, `laptop`, `tablet`, `mobile`, `android`. |
+| `cookieStore` | `~/.local/state/dsh-sidepanel-web/cookies.json` | Cookie jar file of the native carrier. Changing it purges the previous jar. |
+| `persistentCookies` | `true` | Keep the native carrier's cookies on disk so logins survive a restart (`false` = memory only, nothing is written). |
 | `pollMs` | `1200` | Screenshot polling interval for the legacy stream mode. |
 | `quality` | `82` | JPEG quality for the legacy stream mode. |
 | `streamMode` | `screencast` | `screencast` or `poll` (legacy stream mode). |
@@ -255,12 +264,24 @@ The **host half** owns the Chromium, the proxy, the screenshots and the composit
 On **Insert**, the host captures one viewport screenshot and re-applies every pick's pin (by selector for a native page, from the live page for CDP) and returns a single PNG. Local pages are loaded through the same proxy path the iframe shows — one canonical redirect first, so a dev server that moves the page to another path or port is captured exactly as it renders — using a short-lived cookie the proxy route accepts for that render only. If the proxy capture fails, the service falls back to a direct render, so the message still has its image and all the text.
 
 - **Host half** (`lib/index.js`, `lib/service.js`, `lib/cdp.js`, `lib/launcher.js`): routes, Chromium lifecycle, CDP, screenshots, crops, composite render.
-- **Proxy** (`lib/proxy.js`): fetches local/dev pages, rewrites URLs, injects the shim and overlay, keeps a per-origin cookie jar.
+- **Proxy** (`lib/proxy.js`): fetches local/dev pages, rewrites URLs, injects the shim and overlay, keeps the host cookie jar (`lib/cookies.js`, RFC 6265).
 - **Page/overlay** (`lib/page.js`): rendered-page carrier and the annotation overlay.
 - **URL rules** (`lib/url.js`): scheme detection shared with the client (mirrored inside `lib/client.js` and enforced by `test/url-smoke.mjs`).
 - **Client half** (`lib/client.js`): the sidebar tab, address bar, native/remote carriers, annotation note card, composer insertion, EN/ES dictionaries.
 
 A deeper write-up of the DSH Web integration (slots, tab registry, carriers, browser discovery) is in [`docs/browser-integration.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/browser-integration.md) (Catalan).
+
+## Sessions and human mode
+
+**Native carrier cookies.** The proxy is same-origin with DSH, so the browser's own cookie store is useless for a proxied site: the host has to replay it. `lib/cookies.js` implements what a real login needs —domain, path, expiry, `Max-Age`/`Expires`, `Secure`, `HttpOnly`, `SameSite` and the `__Host-`/`__Secure-` prefix rules— with a jar keyed by (domain, path, name). A domain cookie set on `example.test` reaches `app.example.test` and `auth.example.test` (SSO across subdomains), while a host-only cookie never leaves its host; path matching respects the segment boundary (`/app` never matches `/application`). Session cookies are stored too, because a login usually is one.
+
+By default the jar lives at `~/.local/state/dsh-sidepanel-web/cookies.json`, written `0600` inside a `0700` directory, atomically (a temp file plus `rename`) and in batches (one write per 50 ms, plus a synchronous `flush()` on shutdown). With `persistentCookies: false` everything stays in memory —nothing touches the disk and a previous file is deleted—, so the login lasts as long as the process. `cookieStore` changes the path and purges the previous jar. `GET /api/sidepanel-web/cookies` returns metadata only (name, domain, path, expiry and flags; never values or the file path) and `POST {"action":"clear"}` empties the jar.
+
+**Human mode.** The CDP carrier starts a Chromium that has to pass a real login. With `humanMode: true` (the default) the browser presents itself as a human Chrome: no `--enable-automation`, `--disable-blink-features=AutomationControlled`, a UA derived from the real Chrome version (or your `ua`, when it is a Chrome UA), `Accept-Language` and client hints coherent with the same platform, `navigator.webdriver === false`, and a pinned locale and time zone (`locale`, `timezone`; the host's by default). A UA that is not a Chrome UA is ignored and reported as `uaRejected` in `/status`.
+
+A captcha or a 2FA prompt needs a real window: **Open a visible window** restarts the browser with `headless: false` and keeps the `profileDir`, and the panel only reports success when the browser is really visible. When you point the plugin at an external browser (`cdpUrl`/`wsUrl`), human mode keeps that browser's own platform and UA instead of forcing the host's.
+
+**Webview cookies (the `app` carrier).** The webview does not use the `lib/cookies.js` jar: its session is the partition the bridge returns. Electron treats any partition that does not start with `persist:` as **in-memory**, so a login in the webview survives a restart only when the host hands over a persistent partition; the plugin never adds that prefix on its own (it uses exactly what it is given). If the site has a login and the partition is not `persist:`, use the CDP carrier: its `profileDir` is persistent.
 
 ## FAQ
 
@@ -303,13 +324,13 @@ Start it with a separate profile: `--user-data-dir="$HOME/.config/chrome-dsh"`. 
 <details>
 <summary><strong>Where are cookies and logins stored?</strong></summary>
 
-The plugin's own Chromium uses the persistent `profileDir` (`~/.local/share/dsh-sidepanel-web/profile` by default). When you point it at your own browser via `cdpUrl`/`wsUrl`, that browser keeps its own profile and cookies.
+The native carrier keeps its own jar at `~/.local/state/dsh-sidepanel-web/cookies.json` (`0600` file, `0700` directory), with domain, path and expiry, and it survives a restart while `persistentCookies` stays `true` (the default). With `persistentCookies: false` the jar lives in memory only: the login lasts as long as the process and nothing is left on disk; `cookieStore` changes the path. The CDP carrier's Chromium uses the persistent `profileDir` (`~/.local/share/dsh-sidepanel-web/profile` by default). When you point the plugin at your own browser via `cdpUrl`/`wsUrl`, that browser keeps its own profile and cookies.
 </details>
 
 <details>
 <summary><strong>Does it work in DSH Desktop?</strong></summary>
 
-No. This is a Web-profile plugin; DSH Desktop uses an Electron `<webview>` and a different profile.
+Partly. It is a Web-profile plugin, but in a DSH Desktop window that exposes the `dshDesktop.browser` bridge the panel attaches the app `<webview>` for public pages (the `app` carrier); without the bridge it stays on the CDP carrier. The webview's profile and partition are whatever the host gives, and its cookies only persist when the partition starts with `persist:`.
 </details>
 
 <details>
@@ -360,10 +381,14 @@ Screenshots are part of the deliverable, so they follow a hard rule: **no real u
 
 ## Known limitations
 
-- **Web only.** DSH Desktop uses Electron `<webview>` and a different profile; this plugin does not replace it.
+- **It is a Web-profile plugin.** In a DSH Desktop window with the `dshDesktop.browser` bridge the panel uses the app `<webview>` (the `app` carrier), but the partition is the host's: when it does not start with `persist:`, a webview login does not survive a restart — for sites with a login, the CDP carrier (with `profileDir`) is the persistent option.
 - **The proxy is local/dev only by default.** Public sites are not proxied; they run in the CDP browser. **Force native view** is the deliberate per-origin override, with the same-origin warning above.
 - **WebSocket/HMR is not proxied** in the native carrier. Dev servers still serve the page, but hot reload may not work; switch to the CDP view for HMR.
-- **Cookies** in the native carrier live in a per-origin host jar; some login flows may still fail. The CDP carrier uses the browser's own profile.
+- **Cookies** in the native carrier live in the host jar (`lib/cookies.js`), with domain, path and expiry, so SSO across subdomains and a process restart keep the login. The CDP carrier uses the browser's own profile.
+- **The public-suffix list is a subset.** It covers the multilabel entries real logins meet (`co.uk`, `com.br`, `com.au`, `co.jp`, `github.io`…), not the full PSL, because the module has no dependencies: an unknown suffix is accepted.
+- **A `ua` that is not a Chrome UA is ignored silently.** The browser starts with the UA derived from its real version and `/status` reports `uaRejected: true`; the panel does not show that notice yet.
+- **The visible window keeps the `profileDir`.** Restarting to solve a captcha keeps the cookies, and any other state the profile already had.
+- **A same-origin proxied site can call `POST /api/sidepanel-web/cookies`**, because DSH's real guard adds no fence of its own. The route only accepts `clear`: at worst it logs you out of the native carrier, it never reads a value (`GET` returns neither values nor the file path).
 - **Cross-origin iframes and closed shadow DOM** cannot be annotated; only their container.
 - **The annotated image is a fresh capture** (a 1200px-wide viewport that grows to fit the picks, or the live CDP page). Local pages are captured through the proxy with the same cookies the iframe uses, but state that lived only in the iframe — an open modal, a half-filled form — may not appear. Every pick's HTML excerpt, styles and crop path stay in the annotation JSON.
 - **CDP latency** depends on the host and the page; the screencast caps at 15 fps by default.

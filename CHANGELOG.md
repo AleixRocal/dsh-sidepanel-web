@@ -4,16 +4,24 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] — 2026-11-27
 
 ### Added
 
+- **A real cookie jar for the native carrier.** `lib/cookies.js` replaces the per-origin `Map` with the parts of RFC 6265 a login needs: domain, path, `Max-Age`/`Expires`, `Secure`, `HttpOnly`, `SameSite`, the `__Host-`/`__Secure-` prefix rules and a compact public-suffix check. A domain cookie set on `example.test` now reaches `app.example.test` and `auth.example.test`, so an SSO hop between subdomains works; session cookies are stored too, so a login survives a restart. The jar is written atomically to `~/.local/state/dsh-sidepanel-web/cookies.json` (`0600` in a `0700` directory, one write per 50 ms plus a `flush()` on shutdown), reloaded at start and tolerant of a corrupt file. New `cookieStore` and `persistentCookies` options; `persistentCookies: false` keeps everything in memory and deletes any previous file. New metadata-only `GET /api/sidepanel-web/cookies` and `POST {"action":"clear"}`. The proxy keeps a separate jar per hop and never sends a DSH cookie to the target site.
+- **Human mode for the CDP carrier.** `lib/human.js` (new, zero dependencies) makes the launched Chromium look like a human Chrome: no `--enable-automation`, `--disable-blink-features=AutomationControlled`, a UA derived from the real Chrome version with matching client hints and `navigator.platform`, a pinned locale and time zone (the host's by default) and `navigator.webdriver === false` patched per session. New `humanMode`, `locale`, `ua` and `timezone` options; a custom UA that is not a Chrome UA is ignored and reported as `uaRejected` in `/status`. When the plugin attaches to an external browser it keeps that browser's own platform and UA. **Open a visible window** restarts the browser with `headless: false` (keeping `profileDir`) so a captcha or a 2FA prompt can be solved, and the panel only reports success when the browser is really visible.
+- **The app carrier (DSH Desktop `<webview>`).** In a DSH Desktop window that exposes `globalThis.dshDesktop.browser`, a public page now opens in the app's own `<webview>` instead of the CDP screencast: the host lends the view per lease (`acquire`/`release`), the panel attaches it and waits for `dom-ready` before `loadURL`, and any failure falls back to the CDP carrier. The carrier is called `app` in the code because "native" already means the iframe/proxy carrier here. Its session is the partition the host returns; Electron treats a partition without the `persist:` prefix as in-memory, so a webview login survives a restart only with a persistent partition (use the CDP carrier otherwise). New `lib/native.js` and `test/native-smoke.mjs`.
 - **Address-bar history.** Both carriers remember the pages this tab opened and
   offer them as native suggestions while you type: newest first, deduped, capped
   at 30. The remote carrier feeds the list from the URL the `/status` poll
   reports, so redirects and in-page links land there too; the native carrier
   reuses its own back/forward stack, so the two cannot disagree. A tab opened at
   a URL seeds the list with it before the first poll.
+
+### Changed
+
+- **The native carrier no longer loses logins.** Cookies are matched per hop, every `Set-Cookie` is stored instead of only the first, and the jar keeps domain, path and expiry across a restart; the previous per-origin bag could not express any of that.
+- **Packaging.** `package.json` moves to 0.5.0: `npm run check` also syntax-checks `lib/cookies.js`, `lib/human.js` and `lib/native.js`, and `npm test` runs `test/cookies-smoke.mjs`, `test/human-smoke.mjs` and `test/native-smoke.mjs`, also exposed as `test:cookies`, `test:human` and `test:native`.
 
 ## [0.4.6] — 2026-11-25
 
@@ -235,6 +243,7 @@ All notable changes to this project. The format follows
   proxy for local/dev pages.
 - English and Spanish UI.
 
+[0.5.0]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.6...v0.5.0
 [0.4.6]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.5...v0.4.6
 [0.4.1]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.3.1...v0.4.0

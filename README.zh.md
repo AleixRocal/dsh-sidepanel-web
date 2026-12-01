@@ -54,6 +54,7 @@
 - [用法](#用法)
 - [配置](#配置)
 - [工作原理](#工作原理)
+- [会话与人机模式](#会话与人机模式)
 - [常见问题](#常见问题)
 - [截图](#截图)
 - [截图与隐私](#截图与隐私)
@@ -111,12 +112,14 @@
 
 | URL | 载体 | 你得到什么 |
 | --- | --- | --- |
-| `localhost`、`*.localhost`、`*.local`、私有/回环/link-local IP | **原生** —— 同源代理 | 真实页面和 DOM，完全可交互，带标注 overlay；接受自签名证书；Cookie 存在按 origin 分开的罐子里。 |
+| `localhost`、`*.localhost`、`*.local`、私有/回环/link-local IP | **原生** —— 同源代理 | 真实页面和 DOM，完全可交互，带标注 overlay；接受自签名证书；Cookie 存在宿主机自己的 RFC 6265 罐子里（domain、path、过期）。 |
 | 其他任何 `http(s)` 页面 | **远程** —— CDP | 宿主机上的真实 Chromium 渲染页面，帧和输入转发到面板；能绕过 `X-Frame-Options`、CSP，使用浏览器配置里的登录状态。 |
 
 **原生载体。** DSH 拉取页面、重写 URL，并注入一个小 shim 和标注 overlay，让页面与 DSH 同源，可以像普通标签页一样检查和点击。HTML、CSS、JS、图片和 API 调用都走代理；`fetch`、`XMLHttpRequest`、`history.pushState`/`replaceState` 和 `window.open` 留在代理上；`<script type="importmap">` 里的 URL 会被重写；`data-action="family"` 这类动作名不会被改。WebSocket/HMR 不代理。
 
 **远程载体。** 宿主机 Chromium 真正加载页面，把画面帧推送到面板；点击、滚轮、输入和拖拽会被转发。它适合公共站点、拒绝被嵌入的页面，以及需要登录的站点。
+
+**app 载体（DSH Desktop）。** 当 DSH Desktop 窗口暴露 `globalThis.dshDesktop.browser` bridge 时，公共页面在应用自己的 `<webview>` 里打开，而不是走 CDP screencast：同一个窗口、自己的 partition、不经宿主机 Chromium。这个载体在代码里叫 `app`（`AppNativePanel`），因为本仓库里「原生」已经指 iframe/代理载体。宿主机按 lease 借出 webview（`acquire`/`release`），面板负责挂载；没有 bridge，或 webview 到不了 `dom-ready`，就回退到 CDP 载体。这个 webview 的 Cookie 属于宿主机返回的 partition —— 见 [会话与人机模式](#会话与人机模式)。
 
 **切换。** 原生视图有 **远程视图 (CDP)** 按钮；远程视图提供 **原生视图 (proxy)**（本地主机）和 **强制原生视图（不安全）**（其他 origin），并按 origin 记住。强制把公共页面放进代理会让该页面与 DSH 同源 —— 只对你信任的站点这样做。
 
@@ -227,11 +230,17 @@ Chrome 136+ 不允许默认配置暴露 `/json/version`，所以要单独给一�
 | `chromePath` | 自动检测 | 基于 Chromium 的浏览器的绝对路径。也可以在面板的齿轮里设置；`DSH_SIDEPANEL_CHROME`、`DSH_CHROME_PATH`、`CHROME_PATH`、`PUPPETEER_EXECUTABLE_PATH` 同样生效。 |
 | `headless` | `true` | 不显示窗口启动宿主机浏览器。 |
 | `autoLaunch` | `true` | 没有可用 CDP endpoint 时启动浏览器。 |
+| `humanMode` | `true` | 让启动的浏览器表现得像真人 Chrome：UA 与 client hints 一致、locale 与时区固定、`navigator.webdriver` 为 false。 |
+| `locale` | 宿主机 | 固定每个页面的 locale 并作为 `Accept-Language` 发送（如 `ca-ES`）。空 = 宿主机语言。 |
+| `ua` | 空 | 自定义 user agent。空 = 由真实 Chrome 版本推导；不是 Chrome 的 UA 会被忽略。 |
+| `timezone` | 宿主机 | 固定每个页面的时区（如 `Europe/Madrid`）。空 = 宿主机时区。 |
 | `wsUrl` | 空 | 显式 CDP endpoint（`ws://127.0.0.1:port/devtools/browser/…`）。 |
 | `cdpUrl` | 空 | 已有浏览器的 HTTP 调试 endpoint，例如 `http://127.0.0.1:9222`；通过 `/json/version` 解析。 |
 | `profileDir` | `~/.local/share/dsh-sidepanel-web/profile` | 浏览器配置目录（持久：登录状态在重启后保留）。 |
 | `homeUrl` | `https://www.deepseek.com` | 浏览器启动时的第一页。 |
 | `device` | `responsive` | 模拟预设：`responsive`、`desktop`、`laptop`、`tablet`、`mobile`、`android`。 |
+| `cookieStore` | `~/.local/state/dsh-sidepanel-web/cookies.json` | 原生载体的 Cookie 罐文件。换路径会清掉旧的罐。 |
+| `persistentCookies` | `true` | 把原生载体的 Cookie 存到磁盘，让登录状态跨重启保留（`false` = 仅内存，不写任何东西）。 |
 | `pollMs` | `1200` | 旧版 stream 模式的截图轮询间隔。 |
 | `quality` | `82` | 旧版 stream 模式的 JPEG 质量。 |
 | `streamMode` | `screencast` | `screencast` 或 `poll`（旧版 stream 模式）。 |
@@ -258,12 +267,24 @@ DSH Web GUI
 点击 **插入** 时，宿主机捕获一张页面视图，重新给每个 pick 打钉（原生页面按 selector，CDP 用当前页面），返回一张 PNG。本地页面走 iframe 正在用的同一条代理路径 —— 先经过一次规范化重定向，所以开发服务器把页面换到别的路径或端口时，图片和实际渲染一致 —— 并使用一个只对本次捕获有效的短时 Cookie。代理捕获失败时回退到直接渲染，消息仍然有图和全部文本。
 
 - **宿主半**（`lib/index.js`、`lib/service.js`、`lib/cdp.js`、`lib/launcher.js`）：路由、Chromium 生命周期、CDP、截图、裁图、合成渲染。
-- **代理**（`lib/proxy.js`）：拉取本地/开发页面、重写 URL、注入 shim 和 overlay、维护按 origin 的 Cookie 罐。
+- **代理**（`lib/proxy.js`）：拉取本地/开发页面、重写 URL、注入 shim 和 overlay、维护宿主机 Cookie 罐（`lib/cookies.js`，RFC 6265）。
 - **页面/overlay**（`lib/page.js`）：渲染页面载体和标注 overlay。
 - **URL 规则**（`lib/url.js`）：地址栏协议检测，客户端里有一份镜像，由 `test/url-smoke.mjs` 校验。
 - **客户端半**（`lib/client.js`）：标签页、地址栏、原生/远程载体、便签卡、输入框插入、EN/ES 词典。
 
 更深入的 DSH Web 集成说明（slot、标签页注册、载体、浏览器发现）在 [`docs/browser-integration.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/browser-integration.md)（加泰罗尼亚语）。
+
+## 会话与人机模式
+
+**原生载体的 Cookie。** 代理与 DSH 同源，所以浏览器自己的 Cookie 库对被代理的站点没用：必须由宿主机重放。`lib/cookies.js` 实现了真实登录需要的那部分 —— domain、path、过期、`Max-Age`/`Expires`、`Secure`、`HttpOnly`、`SameSite` 以及 `__Host-`/`__Secure-` 前缀规则 —— 罐子按（domain, path, name）索引。在 `example.test` 上设置的 domain Cookie 会送到 `app.example.test` 和 `auth.example.test`（跨子域 SSO），host-only Cookie 则永远不离开自己的主机；path 匹配遵守段边界（`/app` 不会匹配 `/application`）。会话 Cookie 也会存，因为登录通常就是它。
+
+默认罐子位于 `~/.local/state/dsh-sidepanel-web/cookies.json`：文件 `0600`、目录 `0700`、原子写入（临时文件 + `rename`）、批量写入（每 50 ms 一次，停止时再同步 `flush()`）。`persistentCookies: false` 时全部只留在内存 —— 不碰磁盘，旧文件会被删掉 —— 登录只活到进程结束。`cookieStore` 换路径并清掉旧罐。`GET /api/sidepanel-web/cookies` 只回元数据（名字、域、路径、过期和标志；绝不回值，也不回文件路径），`POST {"action":"clear"}` 清空罐子。
+
+**人机模式。** CDP 载体启动的 Chromium 要能通过真实登录。`humanMode: true`（默认）时浏览器以真人 Chrome 的样子出现：不带 `--enable-automation`、带 `--disable-blink-features=AutomationControlled`、UA 由真实 Chrome 版本推导（如果你给了 Chrome 的 `ua` 就用它）、`Accept-Language` 和 client hints 与同一平台一致、`navigator.webdriver === false`、locale 与时区固定（`locale`、`timezone`；默认取宿主机的）。不是 Chrome 的 UA 会被忽略，并在 `/status` 里以 `uaRejected` 报告。
+
+验证码或 2FA 需要真正的窗口：**打开可见窗口** 会用 `headless: false` 重启浏览器并保留 `profileDir`，只有浏览器真的可见时面板才会说已打开。把插件指向外部浏览器（`cdpUrl`/`wsUrl`）时，人机模式保留那个浏览器自己的平台和 UA，而不是强加宿主机的。
+
+**webview 的 Cookie（`app` 载体）。** webview 不用 `lib/cookies.js` 的罐子：它的会话就是 bridge 返回的 partition。Electron 把所有不以 `persist:` 开头的 partition 当作**内存态**，所以 webview 里的登录只有在宿主机给出持久 partition 时才能跨重启保留；插件自己不会补这个前缀（原样使用拿到的值）。如果站点需要登录而 partition 不是 `persist:`，请用 CDP 载体：它的 `profileDir` 是持久的。
 
 ## 常见问题
 
@@ -306,13 +327,13 @@ DSH Web GUI
 <details>
 <summary><strong>Cookie 和登录状态存在哪里？</strong></summary>
 
-插件自己的 Chromium 使用持久的 `profileDir`（默认 `~/.local/share/dsh-sidepanel-web/profile`）。如果你通过 `cdpUrl`/`wsUrl` 指向自己的浏览器，配置和 Cookie 由那个浏览器保存。
+原生载体把自己的罐子放在 `~/.local/state/dsh-sidepanel-web/cookies.json`（文件 `0600`、目录 `0700`），带 domain、path 和过期，只要 `persistentCookies` 保持 `true`（默认）就能跨重启保留。`persistentCookies: false` 时罐子只在内存里：登录只活到进程结束，磁盘上不留任何东西；`cookieStore` 换路径。CDP 载体的 Chromium 使用持久的 `profileDir`（默认 `~/.local/share/dsh-sidepanel-web/profile`）。如果你通过 `cdpUrl`/`wsUrl` 指向自己的浏览器，配置和 Cookie 由那个浏览器保存。
 </details>
 
 <details>
 <summary><strong>支持 DSH Desktop 吗？</strong></summary>
 
-不支持。这是 Web profile 插件；DSH Desktop 用 Electron `<webview>` 和另一套配置。
+部分支持。这是 Web profile 插件，但在暴露 `dshDesktop.browser` bridge 的 DSH Desktop 窗口里，面板会用应用的 `<webview>` 打开公共页面（`app` 载体）；没有 bridge 时仍然走 CDP 载体。webview 的配置和 partition 由宿主机决定，Cookie 只有在 partition 以 `persist:` 开头时才持久。
 </details>
 
 <details>
@@ -363,10 +384,14 @@ DSH Web GUI
 
 ## 已知限制
 
-- **仅限 Web。** DSH Desktop 使用 Electron `<webview>` 和另一套配置；这个插件不能替代它。
+- **这是 Web profile 插件。** 在带 `dshDesktop.browser` bridge 的 DSH Desktop 窗口里，面板使用应用的 `<webview>`（`app` 载体），但 partition 由宿主机决定：不以 `persist:` 开头时，webview 里的登录不会跨重启保留 —— 需要登录的站点请用 CDP 载体（有 `profileDir`）。
 - **代理默认只支持本地/开发。** 公共站点不代理，走 CDP 浏览器。**强制原生视图** 是按 origin 的显式覆盖，带上面的同源警告。
 - **WebSocket/HMR 不被代理**（原生载体）。开发服务器仍能提供页面，但热更新可能不工作；需要时切到 CDP 视图。
-- **Cookie** 在原生载体里按 origin 存在宿主机罐子中；某些登录流程仍可能失败。CDP 载体使用浏览器自己的配置。
+- **Cookie** 在原生载体里放在宿主机的罐子里（`lib/cookies.js`），带 domain、path 和过期，所以跨子域 SSO 和进程重启都不会丢登录。CDP 载体使用浏览器自己的配置。
+- **public suffix 列表是子集。** 覆盖真实登录会遇到的多段后缀（`co.uk`、`com.br`、`com.au`、`co.jp`、`github.io`…），不是完整 PSL，因为这个模块没有依赖：未知后缀会被接受。
+- **不是 Chrome 的 `ua` 会被静默忽略。** 浏览器用由真实版本推导的 UA 启动，`/status` 里 `uaRejected: true`；面板还没显示这个提示。
+- **可见窗口会保留 `profileDir`。** 为过验证码而重启会保住 Cookie，也会保住配置里原有的任何状态。
+- **同源的被代理站点可以调用 `POST /api/sidepanel-web/cookies`**，因为 DSH 真正的准入没有自带 fence。这条路由只接受 `clear`：最坏是把你从原生载体的登录里踢出去，永远不会读到值（`GET` 既不给值也不给文件路径）。
 - **跨域 iframe 和 closed shadow DOM** 不能标注；只能标注容器。
 - **带标注的图片是一次新的捕获**（1200 px 宽的视口，会按 picks 增长；或者当前 CDP 页面）。本地页面通过代理捕获，用的是和 iframe 相同的 Cookie，但只存在于 iframe 里的状态 —— 打开的 modal、填了一半的表单 —— 可能不会出现。每个 pick 的 HTML 片段、样式和裁图路径都保留在标注 JSON 里。
 - **CDP 延迟** 取决于宿主机和页面；screencast 默认上限 15 fps。
