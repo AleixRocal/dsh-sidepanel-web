@@ -30,6 +30,12 @@ All notable changes to this project. The format follows
 - **Leaving annotate mode unfreezes the page**, and the app carrier loads a newly opened link
   instead of keeping the previous page.
 
+- **A screencast that arms while the panel closes is undone.** `stopStream()` now stops the
+  CDP session that is actually casting (a tab switch used to stop the wrong one and leave the
+  old target encoding), and an in-flight start is cancelled when the last watcher leaves. A
+  destroyed app `<webview>` now shows its error and falls back to the CDP carrier instead of a
+  blank pane.
+
 ### Changed
 
 - **One CDP round trip per status poll instead of two, or four with human mode off.** `_ensure`
@@ -40,6 +46,10 @@ All notable changes to this project. The format follows
   with it off. The panel also stops polling tabs and per-hover frames while hidden or streaming,
   and keeps the previous status object when the payload did not change, so an idle panel no
   longer re-renders every poll.
+
+- **The cookie jar is indexed by domain.** A proxied request visits its own host and parent
+  domains instead of scanning every stored cookie: with 3000 cookies and 50 matches per request,
+  a lookup went from 172 us to 30 us.
 
 ## [0.5.0] — 2026-11-27
 
