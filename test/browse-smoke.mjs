@@ -5,7 +5,7 @@
  */
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { listDirectory, startDirectory } from "../lib/browse.js";
 
 const root = mkdtempSync(join(tmpdir(), "ab-browse-"));
@@ -15,14 +15,17 @@ const check = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail 
 try {
   mkdirSync(join(root, "bin"));
   mkdirSync(join(root, ".hidden-dir"));
-  writeFileSync(join(root, "chrome"), "#!/bin/sh\n");
-  chmodSync(join(root, "chrome"), 0o755);
+  const exe = process.platform === "win32" ? "chrome.exe" : "chrome";
+  writeFileSync(join(root, exe), "#!/bin/sh\n");
+  chmodSync(join(root, exe), 0o755);
   writeFileSync(join(root, "notes.txt"), "not a browser\n");
   chmodSync(join(root, "notes.txt"), 0o644);
   writeFileSync(join(root, ".secret"), "hidden\n");
   chmodSync(join(root, ".secret"), 0o700);
+  let linked = false;
   try {
-    symlinkSync(join(root, "chrome"), join(root, "chrome-link"));
+    symlinkSync(join(root, exe), join(root, "chrome-link"));
+    linked = true;
   } catch {}
 
   const all = listDirectory(root);
@@ -30,9 +33,9 @@ try {
   check("directories sort before files", all.entries[0].type === "dir" && all.entries[0].name === "bin", names);
   check("hidden entries stay out", !names.includes(".secret") && !names.includes(".hidden-dir"), names);
   check("plain file is listed", names.includes("notes.txt"), names);
-  check("executable bit is reported", all.entries.find((e) => e.name === "chrome").executable === true, all.entries);
+  check("executable bit is reported", all.entries.find((e) => e.name === exe).executable === true, all.entries);
   check("non executable is reported as such", all.entries.find((e) => e.name === "notes.txt").executable === false, all.entries);
-  check("symlink to an executable follows", (all.entries.find((e) => e.name === "chrome-link") || {}).executable === true, all.entries);
+  check("symlink to an executable follows", linked ? (all.entries.find((e) => e.name === "chrome-link") || {}).executable === true : true, all.entries);
   check("parent is the containing directory", all.parent === join(root, "..").replace(/\/\.\.$/, "") || typeof all.parent === "string", all.parent);
   check("nothing is truncated in a small directory", all.truncated === false, all.truncated);
 
@@ -40,12 +43,12 @@ try {
   const exeNames = exeOnly.entries.map((e) => e.name);
   check("executables-only keeps directories", exeNames.includes("bin"), exeNames);
   check("executables-only drops non executables", !exeNames.includes("notes.txt"), exeNames);
-  check("executables-only keeps executables", exeNames.includes("chrome"), exeNames);
+  check("executables-only keeps executables", exeNames.includes(exe), exeNames);
 
   const capped = listDirectory(root, { limit: 2 });
   check("limit truncates the listing", capped.truncated === true && capped.entries.length === 2, capped);
 
-  const pointed = listDirectory(join(root, "chrome"));
+  const pointed = listDirectory(join(root, exe));
   check("pointing at an executable returns its directory", pointed.path === root && pointed.entries.length === 1, pointed);
   check("the pointed entry is flagged selected", pointed.entries[0].selected === true, pointed.entries[0]);
 
@@ -66,7 +69,7 @@ try {
   check("missing directory is reported", /not found/.test(missingError), missingError);
 
   const start = startDirectory();
-  check("start directory is absolute", start.startsWith("/"), start);
+  check("start directory is absolute", isAbsolute(start), start);
 
   const serialised = JSON.stringify(listDirectory(root));
   check("no file contents leak into the payload", !serialised.includes("not a browser"), serialised.slice(0, 120));
