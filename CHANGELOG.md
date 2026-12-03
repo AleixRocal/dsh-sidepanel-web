@@ -4,6 +4,53 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-03
+
+### Fixed
+
+- **One browser tab per conversation works again.** The panel sends its conversation id
+  (`x-sidepanel-session`, `?s=` for the stream) and the host scopes every tab route with
+  `svc.run(sessionOf(req), ...)`. Both halves had been dropped by the settings refactor in
+  152a89b, so every conversation shared the `default` tab; `test/session-smoke.mjs` was left
+  importing a `sessionOf` that no longer existed and now runs as part of `npm test`.
+- **No cross-host cookies through `document.cookie`.** Only `Set-Cookie` headers from the host
+  the page actually landed on are mirrored to the browser; a cookie from an SSO hop on another
+  subdomain no longer becomes readable (or replayable) on the final page.
+- **Oversized bodies fail loudly.** An HTML/JS/CSS response over the rewrite cap used to be cut
+  mid-token and served with a matching `content-length`; it now returns 502 with a message
+  pointing at the remote view.
+- **A broken auth check denies.** `denied()` fails closed (403) when `requestRejection` throws;
+  a host without the connection service still allows requests, as before.
+- **The state directory follows the environment.** `DSH_SIDEPANEL_STATE_DIR` wins, then
+  `XDG_STATE_HOME`, then the XDG default. `os.homedir()` ignores `HOME` on Windows, which is why
+  the settings smoke test could not isolate itself there.
+- **The Windows smoke tests run on Windows.** The browse fixture names its executable
+  `chrome.exe` there, the settings test relocates the state dir, and the apex to www redirect
+  case is skipped on a platform that cannot resolve `www.localhost.`.
+- **Leaving annotate mode unfreezes the page**, and the app carrier loads a newly opened link
+  instead of keeping the previous page.
+
+- **A screencast that arms while the panel closes is undone.** `stopStream()` now stops the
+  CDP session that is actually casting (a tab switch used to stop the wrong one and leave the
+  old target encoding), and an in-flight start is cancelled when the last watcher leaves. A
+  destroyed app `<webview>` now shows its error and falls back to the CDP carrier instead of a
+  blank pane.
+
+### Changed
+
+- **One CDP round trip per status poll instead of two, or four with human mode off.** `_ensure`
+  reads URL, title and viewport from the page in a single `Runtime.evaluate` (the
+  `Target.getTargets` fallback stays for a page that cannot answer), `/status` reuses that
+  viewport, and the human-profile undo is idempotent: once nothing is installed it sends
+  nothing. Measured with `perf-status4.mjs`: 2 to 1 calls per poll with human mode on, 4 to 1
+  with it off. The panel also stops polling tabs and per-hover frames while hidden or streaming,
+  and keeps the previous status object when the payload did not change, so an idle panel no
+  longer re-renders every poll.
+
+- **The cookie jar is indexed by domain.** A proxied request visits its own host and parent
+  domains instead of scanning every stored cookie: with 3000 cookies and 50 matches per request,
+  a lookup went from 172 us to 30 us.
+
 ## [0.5.0] — 2026-11-27
 
 ### Added
@@ -243,6 +290,7 @@ All notable changes to this project. The format follows
   proxy for local/dev pages.
 - English and Spanish UI.
 
+[0.5.1]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.6...v0.5.0
 [0.4.6]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.5...v0.4.6
 [0.4.1]: https://github.com/AleixRocal/dsh-sidepanel-web/compare/v0.4.0...v0.4.1

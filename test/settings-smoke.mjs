@@ -32,7 +32,7 @@ console.log(JSON.stringify(out));
 `;
 
 const result = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", childSource], {
-  env: { ...process.env, HOME: home, XDG_STATE_HOME: "" },
+  env: { ...process.env, HOME: home, XDG_STATE_HOME: "", DSH_SIDEPANEL_STATE_DIR: join(home, "state") },
   encoding: "utf8"
 }));
 
@@ -48,7 +48,7 @@ check("patches without dropping the rest", result.merged.chromePath === "/opt/ch
 check("empty string removes a key", !("chromePath" in result.clearedKey), result.clearedKey);
 check("corrupt file reads as empty", Object.keys(result.corrupt).length === 0, result.corrupt);
 check("clear resets everything", Object.keys(result.afterClear).length === 0, result.afterClear);
-check("settings file lives under HOME", result.file.startsWith(home), result.file);
+check("settings file follows the state dir override", result.file.startsWith(home), result.file);
 
 // 检测顺序：显式路径（config 或环境变量）必须赢过自动探测。
 const fakeChrome = join(home, "fake-chrome");
