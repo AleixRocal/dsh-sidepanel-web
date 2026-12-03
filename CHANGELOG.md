@@ -4,6 +4,22 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-03
+
+### Fixed
+
+- **A proxied site's login form submits again.** The HTML rewriter now proxies
+  `data-login-url`, the path a page compares against `form.action` to recognise its own
+  login form. Left raw, that comparison never matched the proxied path, so the app treated
+  its own login form as a protected form and replaced the submit with the "log in to
+  continue" prompt. `data-complete-url` stays upstream-relative on purpose: it is forwarded
+  as `next`, not resolved against the document.
+- **Native-carrier annotations wait for the Insert button.** Picking an element in the
+  same-origin iframe carrier wrote its annotation into the chat immediately, one insertion
+  per pick, and Insert only attached the composite image. Picks now accumulate in the
+  pending list, and the toolbar button writes one block holding every queued annotation,
+  with the single composite image.
+
 ## [0.5.1] - 2026-12-03
 
 ### Fixed

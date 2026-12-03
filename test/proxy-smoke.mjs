@@ -28,6 +28,7 @@ const html = `<!doctype html><html><head>
 <style>.hero{background:url(/media/bg.png)}</style>
 <div style="background-image:url('/media/bg2.png')"></div>
 <meta name="rc-icon-sprite" content="/static/icons/sprite.svg?v=9">
+<meta name="rc-session" content="/configuracio/session" data-login-url="/configuracio/login" data-complete-url="/configuracio/login/complete">
 <meta name="description" content="Un catàleg que no comença amb barra">
 <script type="module" src="/static/js/app.js?v=1"></script>
 <script>const u = URL.createObjectURL(blob); const s = 'src="/not-a-url.png"';</script>
@@ -49,6 +50,8 @@ assert.ok(out.includes('content="Un catàleg que no comença amb barra"'), "plai
 assert.ok(out.includes("URL.createObjectURL(blob)"), "inline JS must not be treated as markup");
 assert.ok(out.includes('src="/not-a-url.png"'), "URL-looking strings inside <script> stay untouched");
 assert.ok(!out.includes('data-action="' + prefix), "data-action must not be proxied");
+assert.ok(out.includes(`data-login-url="${prefix}/configuracio/login"`), "data-login-url must be proxied: the page compares it with form.action to recognise its own login form");
+assert.ok(out.includes('data-complete-url="/configuracio/login/complete"'), "data-complete-url must stay upstream-relative: it is forwarded upstream as the next parameter");
 
 const importmap = JSON.parse(out.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
 assert.equal(importmap.imports["rc-ui"], `${prefix}/static/js/rc-ui.js?v=1`);
