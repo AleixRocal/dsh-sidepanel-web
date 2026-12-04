@@ -176,7 +176,8 @@ try {
   const first = (await call()).build;
   assert.deepEqual(Object.keys(first || {}).sort(), ["changes", "loadedAt", "stale", "version"]);
   assert.equal(first.stale, false, "a freshly loaded build must not be stale");
-  assert.equal(first.version, "0.5.2");
+  const diskVersion = JSON.parse(readFileSync(join(plugin, "package.json"), "utf8")).version;
+  assert.equal(first.version, diskVersion, "the endpoint reports the version on disk");
   assert.match(first.loadedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(first.changes, []);
 
