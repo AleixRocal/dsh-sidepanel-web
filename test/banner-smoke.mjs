@@ -1,43 +1,97 @@
 /**
  * The restart warning, from the real client module and without a browser.
  *
- * The panel's text is resolved through ctx.locale, and the banner is only
- * mounted in the tab body, so this smoke test loads lib/client.js the way the
- * host does (window.__ModuleLoader__), applies it to a stub host for each UI
- * language, and asserts the exact sentence buildWarning() returns for a stale
- * build — plus that all three carriers mount the banner.
+ * lib/client.js is loaded the way the host does (window.__ModuleLoader__) and
+ * applied to a stub host, so the dictionaries, the sentences and the polling
+ * schedule all come from the shipped module. The React stub runs hooks for real
+ * (state updates, dependencies, cleanup) and the timers are fake, so the
+ * schedule can be observed instead of asserted from source text.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
-const KEY = "插件文件已在磁盘上更新，重启 DSH 后生效";
+const STALE_KEY = "插件文件已在磁盘上更新，重启 DSH 后生效";
+const INSERTED = { "已插入 ": "Inserits: ", "本次已插入 ": "Inserits aquesta vegada: " };
+const DEAD_KEYS = [
+  "· 上下文：",
+  "· 位置：",
+  "· 备注：",
+  "· 文本：",
+  "· 样式：display=",
+  "· 源码：",
+  "· 父级：",
+  "· 组件：",
+  "· 截图：",
+  "· 页面截图："
+];
 
-function load(lang, seed) {
+const stale = {
+  stale: true,
+  version: "0.5.2",
+  loadedAt: "2026-12-04T07:00:00.000Z",
+  changes: [
+    { path: "lib/client.js", kind: "modified" },
+    { path: "lib/build.js", kind: "added" }
+  ]
+};
+const staleDetail = "lib/client.js (modified)\nlib/build.js (added)";
+
+const SENTENCE = {
+  en: "The plugin files changed on disk — restart DSH to load them",
+  es: "Los archivos del plugin han cambiado en el disco: reinicia DSH para cargarlos",
+  ca: "Els fitxers del plugin han canviat al disc: reinicia el DSH per carregar-los"
+};
+
+const flush = async () => {
+  for (let i = 0; i < 25; i += 1) await Promise.resolve();
+};
+
+const sameDeps = (a, b) => {
+  if (!a || !b) return false;
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+};
+
+function load(lang) {
+  const hooks = [];
+  let cursor = 0;
+  let queued = [];
+  let mod = null;
+  let dict = null;
+
   const React = {
     createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
     Fragment: "Fragment",
-    // `seed` stands in for the /status reply the effect would deliver, so the
-    // banner can be rendered (and asserted) without a DOM.
-    useState: (initial) => [seed === undefined ? (typeof initial === "function" ? initial() : initial) : seed, () => {}],
-    useEffect: () => {},
-    useLayoutEffect: () => {},
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in hooks)) hooks[i] = { value: typeof initial === "function" ? initial() : initial };
+      return [
+        hooks[i].value,
+        (next) => {
+          hooks[i].value = typeof next === "function" ? next(hooks[i].value) : next;
+        }
+      ];
+    },
+    useEffect(fn, deps) {
+      const i = cursor++;
+      const prev = hooks[i];
+      if (prev && sameDeps(prev.deps, deps)) return;
+      hooks[i] = { deps };
+      queued.push(() => {
+        if (prev && typeof prev.cleanup === "function") prev.cleanup();
+        const cleanup = fn();
+        hooks[i].cleanup = typeof cleanup === "function" ? cleanup : null;
+      });
+    },
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useRef: (value) => ({ current: value })
   };
-  let mod = null;
-  let dict = null;
-  const node = () => ({ style: {}, textContent: "", setAttribute() {}, appendChild() {}, addEventListener() {} });
-  const document = {
-    hidden: false,
-    getElementById: () => null,
-    createElement: () => node(),
-    head: { appendChild() {} },
-    addEventListener() {},
-    removeEventListener() {}
-  };
+  React.useLayoutEffect = (fn) => React.useEffect(fn, []);
+
+  const clock = { now: 0, queue: [], nextId: 1 };
+  const net = { calls: 0 };
   const sandbox = {
     window: {
       __ModuleLoader__: {
@@ -46,10 +100,27 @@ function load(lang, seed) {
         }
       }
     },
-    document,
-    fetch: async () => ({ ok: true, json: async () => ({}) }),
-    setTimeout,
-    clearTimeout,
+    document: {
+      hidden: false,
+      getElementById: () => null,
+      createElement: () => ({ style: {}, textContent: "", setAttribute() {}, appendChild() {}, addEventListener() {} }),
+      head: { appendChild() {} },
+      addEventListener() {},
+      removeEventListener() {}
+    },
+    fetch: async () => {
+      net.calls += 1;
+      return { ok: true, json: async () => ({ build: null }) };
+    },
+    setTimeout(fn, ms) {
+      const id = clock.nextId++;
+      clock.queue.push({ id, at: clock.now + (Number(ms) || 0), fn });
+      return id;
+    },
+    clearTimeout(id) {
+      clock.queue = clock.queue.filter((timer) => timer.id !== id);
+    },
+    AbortController,
     console
   };
   vm.createContext(sandbox);
@@ -83,59 +154,120 @@ function load(lang, seed) {
     inject() {}
   });
   assert.ok(dict && dict.en && dict.es, "apply() did not register the en/es dictionaries");
-  return mod;
+
+  async function paint(props) {
+    cursor = 0;
+    queued = [];
+    const tree = mod.BuildBanner(props);
+    const effects = queued;
+    queued = [];
+    for (const effect of effects) effect();
+    await flush();
+    return tree;
+  }
+
+  return {
+    mod,
+    dict,
+    net,
+    clock,
+    paint,
+    /** Render, let the effects settle, then read the tree they produced. */
+    async mount(props) {
+      await paint(props);
+      return paint(props);
+    },
+    async advance(ms) {
+      const target = clock.now + ms;
+      for (;;) {
+        const due = clock.queue.filter((timer) => timer.at <= target).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        clock.queue = clock.queue.filter((timer) => timer !== due);
+        clock.now = due.at;
+        due.fn();
+        await flush();
+      }
+      clock.now = target;
+    }
+  };
 }
 
-const stale = {
-  stale: true,
-  version: "0.5.2",
-  loadedAt: "2026-12-04T07:00:00.000Z",
-  changes: [
-    { path: "lib/client.js", kind: "modified" },
-    { path: "lib/build.js", kind: "added" }
-  ]
+const sentenceOf = (tree) => {
+  const span = tree && tree.type === "div" && (tree.children || []).find((child) => child && child.type === "span");
+  return span ? span.children.join("") : null;
 };
 
-const en = load("en");
-const warn = en.buildWarning(stale);
-assert.equal(typeof en.buildWarning, "function", "buildWarning is not exposed by the client module");
-assert.equal(warn.text, "The plugin files changed on disk — restart DSH to load them");
-assert.equal(warn.detail, "lib/client.js (modified)\nlib/build.js (added)");
-assert.equal(en.buildWarning({ stale: false, changes: [] }), null, "a matching build must not warn");
-assert.equal(en.buildWarning(null), null, "no status reply yet must not warn");
+/* Copy for a stale build, in every language the client registers. */
+for (const lang of Object.keys(SENTENCE)) {
+  const page = load(lang);
+  assert.equal(page.mod.buildWarning(stale).text, SENTENCE[lang], `${lang}: wrong stale-build sentence`);
+  assert.equal(page.mod.buildWarning(stale).detail, staleDetail);
+  assert.equal(page.mod.buildWarning({ stale: false, changes: [] }), null, "a matching build must not warn");
+  assert.equal(page.mod.buildWarning(null), null, "no status reply yet must not warn");
 
-const es = load("es");
-assert.equal(es.buildWarning(stale).text, "Los archivos del plugin han cambiado en el disco: reinicia DSH para cargarlos");
+  const tree = await page.mount({ build: stale });
+  assert.ok(tree, `${lang}: a stale build must render the notice`);
+  assert.equal(tree.type, "div");
+  assert.equal(tree.props.className, "ab-build");
+  assert.equal(tree.props.role, "status");
+  assert.equal(tree.props.title, staleDetail);
+  assert.equal(sentenceOf(tree), SENTENCE[lang], `${lang}: the notice does not show the sentence`);
+  assert.equal(page.net.calls, 0, "a carrier that already has the build must not ask for it again");
+  assert.equal(await page.mount({ build: { stale: false, changes: [] } }), null, "a matching build must render nothing");
+}
 
-// What the tab actually renders for a stale build: the warning element with the
-// sentence and the changed files, and nothing at all for a matching build.
-assert.equal(typeof en.BuildBanner, "function", "BuildBanner is not exposed by the client module");
-const tree = load("en", stale).BuildBanner();
-assert.equal(tree.type, "div");
-assert.equal(tree.props.className, "ab-build");
-assert.equal(tree.props.role, "status");
-assert.equal(tree.props.title, "lib/client.js (modified)\nlib/build.js (added)");
-const sentence = tree.children.map((child) => child && child.children && child.children.join("")).find(Boolean);
-assert.equal(sentence, "The plugin files changed on disk — restart DSH to load them");
-assert.equal(load("en", { stale: false, changes: [] }).BuildBanner(), null, "a matching build must render no warning");
+/* Polling: one request on mount, one per interval, none while the tab is hidden. */
+const asleep = load("en");
+const asleepCalls = { n: 0 };
+const asleepTree = await asleep.mount({
+  visible: false,
+  transport: async () => {
+    asleepCalls.n += 1;
+    return { build: stale };
+  }
+});
+assert.equal(asleepTree, null, "a hidden tab must render nothing");
+assert.equal(asleepCalls.n, 0, "a hidden tab must not poll");
+await asleep.advance(60000);
+assert.equal(asleepCalls.n, 0, "a hidden tab must stay quiet");
 
-// A hidden tab must not poll, and becoming visible re-checks at once.
-assert.match(source, /if \(!document\.hidden\)/, "the banner poll must respect document.hidden");
-assert.match(source, /addEventListener\("visibilitychange"/, "the banner must re-check when the tab becomes visible");
-assert.ok(
-  source.includes('className: "ab-build"') && source.includes('role: "status"'),
-  "the warning must be rendered as a status line in the tab"
-);
+const live = load("en");
+const transportCalls = { n: 0 };
+const transport = async () => {
+  transportCalls.n += 1;
+  return { build: stale };
+};
+let tree = await live.mount({ visible: true, transport });
+assert.equal(transportCalls.n, 1, "the notice must check once when it mounts");
+assert.equal(sentenceOf(tree), SENTENCE.en, "the first reply must reach the notice");
+await live.advance(15000);
+assert.equal(transportCalls.n, 2, "the notice must check again after one interval");
+await live.paint({ visible: false, transport });
+await live.advance(60000);
+assert.equal(transportCalls.n, 2, "a hidden tab must not poll");
+assert.equal(live.net.calls, 0, "a hidden tab must not reach the host");
+await live.paint({ visible: true, transport });
+assert.equal(transportCalls.n, 3, "becoming visible must check at once");
 
-// Both dictionaries the client registers must carry the sentence.
-const dictionaries = load("en");
-assert.ok(dictionaries, "dictionaries missing");
-assert.equal(
-  (source.match(/h\(BuildBanner, null\)/g) || []).length,
-  3,
-  "the banner must be mounted in the three carriers (CDP, proxy iframe, native)"
-);
+/* Dictionaries: same keys everywhere, no dead surface, Catalan copy in Catalan. */
+let reference = null;
+for (const lang of ["en", "es", "ca"]) {
+  const page = load(lang);
+  assert.ok(page.dict && page.dict.ca, "apply() must register the Catalan dictionary");
+  const keys = Object.keys(page.dict[lang]).sort();
+  if (reference) assert.deepEqual(keys, reference, `${lang}: the key set must match English`);
+  else reference = keys;
+  for (const dead of DEAD_KEYS) {
+    assert.ok(!(dead in page.dict[lang]), `${lang}: ${dead} is never looked up and must not ship`);
+  }
+}
+const ca = load("ca").dict.ca;
+for (const [key, value] of Object.entries(INSERTED)) {
+  assert.equal(ca[key], value, `ca: ${key} still leaks English`);
+}
+assert.equal(ca[STALE_KEY], SENTENCE.ca);
 
 console.log("banner-smoke ok");
-console.log(`  en: ${warn.text}`);
-console.log(`  es: ${es.buildWarning(stale).text}`);
+console.log(`  keys: ${reference.length} in en/es/ca`);
+console.log(`  en: ${SENTENCE.en}`);
+console.log(`  ca: ${SENTENCE.ca}`);

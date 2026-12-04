@@ -220,8 +220,10 @@ async function main() {
   assert.equal(cfg.opened, true, "settings: the connection error has no settings entry point");
   assert.equal(cfg.modal, true, `settings: the dialog did not open (${cfg.error || ""})`);
   assert.ok(cfg.chips >= 1, "settings: the detected browsers were not listed");
-  assert.equal(cfg.path, "/usr/bin/google-chrome", `settings: the candidate did not fill the field (${cfg.path})`);
-  assert.ok(cfg.saved && cfg.saved.chromePath === "/usr/bin/google-chrome", `settings: the patch never reached the host (${JSON.stringify(cfg.saved)})`);
+  // The host decides where a browser lives: assert the shape and that the pick
+  // survives the round trip, never a distribution's file layout.
+  assert.match(String(cfg.path), /[\\/](google-chrome|chromium|chrome\.exe)$/i, `settings: the candidate did not fill the field (${cfg.path})`);
+  assert.ok(cfg.saved && cfg.saved.chromePath === cfg.path, `settings: the patch never reached the host (${JSON.stringify(cfg.saved)})`);
   assert.equal(cfg.closed, true, "settings: the dialog stayed open after saving");
 
   // The plugin's configuration page must detect, let the user browse to a
@@ -230,10 +232,11 @@ async function main() {
   const cfgPage = results.configPage;
   assert.equal(cfgPage.error, null, `config page: script failed (${cfgPage.error})`);
   assert.ok(cfgPage.chips >= 1, "config page: Detect listed no browser");
-  assert.equal(cfgPage.detected, "/usr/bin/google-chrome", `config page: the detected chip did not fill the field (${cfgPage.detected})`);
-  assert.ok(cfgPage.browsed.includes("google-chrome"), `config page: the file browser listed nothing usable (${cfgPage.browsed})`);
-  assert.equal(cfgPage.picked, "/usr/bin/google-chrome", `config page: picking an executable did not fill the field (${cfgPage.picked})`);
-  assert.ok(cfgPage.saved && cfgPage.saved.chromePath === "/usr/bin/google-chrome", `config page: the choice never reached the host (${JSON.stringify(cfgPage.saved)})`);
+  assert.match(String(cfgPage.detected), /[\\/](google-chrome|chromium|chrome\.exe)$/i, `config page: the detected chip did not fill the field (${cfgPage.detected})`);
+  const detectedName = cfgPage.detected.split(/[\\/]/).pop();
+  assert.ok(cfgPage.browsed.includes(detectedName), `config page: the file browser did not list ${detectedName} (${cfgPage.browsed})`);
+  assert.equal(cfgPage.picked, cfgPage.detected, `config page: picking an executable did not fill the field (${cfgPage.picked})`);
+  assert.ok(cfgPage.saved && cfgPage.saved.chromePath === cfgPage.detected, `config page: the choice never reached the host (${JSON.stringify(cfgPage.saved)})`);
   assert.equal(cfgPage.summary, true, "config page: saving showed no confirmation");
   console.log(`  plugin config page: ${cfgPage.chips} detected, browsed ${cfgPage.browsed.length}, saved ${cfgPage.saved.chromePath}`);
   console.log(`  browser settings dialog: ${cfg.chips} detected, saved ${cfg.saved.chromePath}`);

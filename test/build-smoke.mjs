@@ -13,7 +13,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { diff, snapshot } from "../lib/build.js";
+import { diff, snapshot, trackBaseline } from "../lib/build.js";
 
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 
@@ -76,7 +76,7 @@ const mount = async (dir) => {
   );
   const route = routes.get(mod.ROUTES.status);
   assert.ok(route && typeof route.handler === "function", "the status route was not registered");
-  return async () => {
+  const call = async () => {
     const reply = { code: 0, body: "" };
     await route.handler(
       { url: mod.ROUTES.status, headers: {} },
@@ -85,6 +85,7 @@ const mount = async (dir) => {
     assert.equal(reply.code, 200, "the status route did not answer 200");
     return JSON.parse(reply.body);
   };
+  return { mod, call };
 };
 
 try {
@@ -169,9 +170,34 @@ try {
   const blind = await snapshot(dir, io);
   assert.equal(blind.files["lib/client.js"].sha, "", "an unreadable file keeps its slot, without a digest");
 
+  // The tracker's baseline is taken when it is created (import time), and a
+  // snapshot it could not complete is dropped so the next read retries.
+  let busy = true;
+  let scans = 0;
+  const wobbling = {
+    readdir: (path, options) => {
+      scans += 1;
+      return readdir(path, options);
+    },
+    stat: async (path) => {
+      if (busy && String(path).endsWith("client.js")) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+      return stat(path);
+    },
+    readFile: async (path, encoding) => {
+      if (busy && String(path).endsWith("client.js")) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+      return readFile(path, encoding);
+    }
+  };
+  const track = trackBaseline(dir, wobbling);
+  assert.ok(scans > 0, "the baseline must be taken when the tracker is created, not on the first read");
+  assert.equal(await track(), null, "an incomplete snapshot must not be cached as the baseline");
+  busy = false;
+  const recoveredBaseline = await track();
+  assert.ok(recoveredBaseline && recoveredBaseline.files["lib/client.js"].sha, "the next read must retry after a failed snapshot");
+
   /* ------------------------------------------------------------ endpoint half */
   const plugin = pluginCopy();
-  const call = await mount(plugin);
+  const { call } = await mount(plugin);
 
   const first = (await call()).build;
   assert.deepEqual(Object.keys(first || {}).sort(), ["changes", "loadedAt", "stale", "version"]);
@@ -191,14 +217,18 @@ try {
   assert.equal(stale.stale, true, "a changed lib file must report stale");
   assert.deepEqual(stale.changes, [{ path: "lib/page.js", kind: "modified" }]);
 
-  // The baseline is lazy: importing the plugin must not fingerprint the folder,
-  // so a change made before the first poll is simply the loaded build.
-  const lazy = pluginCopy();
-  const lazyCall = await mount(lazy);
-  writeFileSync(join(lazy, "lib/page.js"), readFileSync(join(lazy, "lib/page.js"), "utf8") + "\n// written before the first poll\n");
-  assert.equal((await lazyCall()).build.stale, false, "the import must not snapshot the folder");
-  writeFileSync(join(lazy, "lib/page.js"), readFileSync(join(lazy, "lib/page.js"), "utf8") + "\n// and now after it\n");
-  assert.equal((await lazyCall()).build.stale, true, "a change after the first poll must still surface");
+  // The baseline is taken at import: a file replaced before the first /status is
+  // a change, not the loaded build. Waiting on the exported baseline keeps the
+  // race out of the fixture.
+  const early = pluginCopy();
+  const earlyMount = await mount(early);
+  await earlyMount.mod.loadedBuild();
+  writeFileSync(join(early, "lib/page.js"), readFileSync(join(early, "lib/page.js"), "utf8") + "\n// replaced before the first /status\n");
+  const replaced = (await earlyMount.call()).build;
+  assert.equal(replaced.stale, true, "a file replaced before the first poll must be reported");
+  assert.deepEqual(replaced.changes, [{ path: "lib/page.js", kind: "modified" }]);
+  writeFileSync(join(early, "lib/page.js"), readFileSync(join(early, "lib/page.js"), "utf8") + "\n// and now after it\n");
+  assert.equal((await earlyMount.call()).build.stale, true, "a later change must still surface");
 
   console.log("build-smoke ok");
 } finally {
