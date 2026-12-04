@@ -103,6 +103,7 @@ try {
   assert.deepEqual(await diff(loaded, dir), {
     stale: false,
     version: "0.5.2",
+    diskVersion: "0.5.2",
     loadedAt: "2026-12-03T09:00:00.000Z",
     changes: []
   });
@@ -130,6 +131,7 @@ try {
   assert.deepEqual(await diff(loaded, dir), {
     stale: true,
     version: "0.5.2",
+    diskVersion: "0.5.2",
     loadedAt: "2026-12-03T09:00:00.000Z",
     changes: [
       { path: "lib/client.js", kind: "modified" },
@@ -138,10 +140,24 @@ try {
     ]
   });
 
+  // A version bump on disk is the case the notice explains: the process keeps
+  // the version it loaded, and the diff names the one the folder carries now.
+  const versionDir = temp("sidepanel-version-");
+  put(versionDir, "package.json", JSON.stringify({ name: "dsh-sidepanel-web", version: "0.5.2" }));
+  put(versionDir, "lib/page.js", "export const page = 1;\n");
+  const versionLoaded = { ...(await snapshot(versionDir)), loadedAt: "2026-12-03T09:00:00.000Z" };
+  put(versionDir, "package.json", JSON.stringify({ name: "dsh-sidepanel-web", version: "0.5.3" }));
+  const bumped = await diff(versionLoaded, versionDir);
+  assert.equal(bumped.version, "0.5.2", "the loaded version stays what the process read");
+  assert.equal(bumped.diskVersion, "0.5.3", "the diff reports the version on disk");
+  assert.equal(bumped.stale, true, "a new package.json version is a change");
+  assert.deepEqual(bumped.changes, [{ path: "package.json", kind: "modified" }]);
+
   // Baseline that could not be read: "everything is new" would be a permanent warning.
   assert.deepEqual(await diff({ version: "0.5.2", loadedAt: "2026-12-03T09:00:00.000Z", files: {} }, dir), {
     stale: false,
     version: "0.5.2",
+    diskVersion: "0.5.2",
     loadedAt: "2026-12-03T09:00:00.000Z",
     changes: []
   });
@@ -200,7 +216,7 @@ try {
   const { call } = await mount(plugin);
 
   const first = (await call()).build;
-  assert.deepEqual(Object.keys(first || {}).sort(), ["changes", "loadedAt", "stale", "version"]);
+  assert.deepEqual(Object.keys(first || {}).sort(), ["changes", "diskVersion", "loadedAt", "stale", "version"]);
   assert.equal(first.stale, false, "a freshly loaded build must not be stale");
   const diskVersion = JSON.parse(readFileSync(join(plugin, "package.json"), "utf8")).version;
   assert.equal(first.version, diskVersion, "the endpoint reports the version on disk");

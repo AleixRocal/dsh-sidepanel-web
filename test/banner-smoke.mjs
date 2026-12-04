@@ -209,9 +209,9 @@ for (const lang of Object.keys(SENTENCE)) {
   assert.ok(tree, `${lang}: a stale build must render the notice`);
   assert.equal(tree.type, "div");
   assert.equal(tree.props.className, "ab-build");
-  assert.equal(tree.props.role, "status");
   assert.equal(tree.props.title, staleDetail);
   assert.equal(sentenceOf(tree), SENTENCE[lang], `${lang}: the notice does not show the sentence`);
+  assert.equal(tree.children[1].props.role, "status", "the sentence, not the copy button, is the live region");
   assert.equal(page.net.calls, 0, "a carrier that already has the build must not ask for it again");
   assert.equal(await page.mount({ build: { stale: false, changes: [] } }), null, "a matching build must render nothing");
 }
@@ -266,6 +266,51 @@ for (const [key, value] of Object.entries(INSERTED)) {
   assert.equal(ca[key], value, `ca: ${key} still leaks English`);
 }
 assert.equal(ca[STALE_KEY], SENTENCE.ca);
+
+/* A custom UA that cannot be honoured is announced where the UA is edited. */
+const UA_KEY = "自定义 UA 不是 Chrome UA，已忽略：浏览器继续使用真实 Chrome 版本。";
+const UA_SENTENCE = {
+  en: "The custom UA is not a Chrome UA, so it was ignored: the browser keeps the real Chrome version.",
+  es: "El UA personalizado no es un UA de Chrome, así que se ignoró: el navegador mantiene la versión real de Chrome.",
+  ca: "L'UA personalitzat no és un UA de Chrome, així que s'ha ignorat: el navegador manté la versió real de Chrome."
+};
+for (const lang of Object.keys(UA_SENTENCE)) {
+  const page = load(lang);
+  assert.equal(page.dict[lang][UA_KEY], UA_SENTENCE[lang], `${lang}: the rejected-UA notice is missing or untranslated`);
+  const notice = page.mod.UaRejectedNotice({ uaRejected: true });
+  assert.ok(notice, `${lang}: a rejected UA must show a notice`);
+  assert.equal(notice.props.className, "ab-note-warn");
+  assert.equal(notice.props.role, "status");
+  const span = (notice.children || []).find((child) => child && child.type === "span");
+  assert.equal(span.children.join(""), UA_SENTENCE[lang], `${lang}: the notice does not show the sentence`);
+  assert.equal(page.mod.UaRejectedNotice({ uaRejected: false }), null, "an accepted UA must show nothing");
+  assert.equal(page.mod.UaRejectedNotice({}), null, "a missing uaRejected must show nothing");
+  assert.equal(page.mod.UaRejectedNotice(undefined), null, "no status yet must show nothing");
+}
+
+/* The stale-build notice names both versions and offers the restart command. */
+const versioned = load("en");
+const versionedBuild = { stale: true, version: "0.5.2", diskVersion: "0.5.3", changes: [] };
+const versionMessage = versioned.mod.buildWarning(versionedBuild);
+assert.equal(versionMessage.versions, "Loaded 0.5.2 · disk 0.5.3", "the notice must name the loaded and the on-disk version");
+assert.equal(versionMessage.command, "dsh web", "the notice must offer the documented restart command");
+const versionTree = await versioned.mount({ build: versionedBuild });
+const versionSpans = (versionTree.children || []).filter((child) => child && child.type === "span");
+assert.deepEqual(
+  versionSpans.map((child) => child.children.join("")),
+  ["The plugin files changed on disk — restart DSH to load them", "Loaded 0.5.2 · disk 0.5.3"],
+  "the banner must render both the sentence and the version gap"
+);
+const copyButton = (versionTree.children || []).find((child) => child && child.type === "button");
+assert.ok(copyButton, "the banner must offer a copy button");
+assert.equal(copyButton.props.title, "Copy restart command");
+assert.equal(copyButton.children.join(""), "dsh web");
+copyButton.props.onClick(); // no clipboard in the sandbox: the handler must not throw
+assert.equal(
+  versioned.mod.buildWarning({ stale: true, version: "0.5.3", diskVersion: "0.5.3", changes: [] }).versions,
+  "",
+  "the same version on both sides is not a version gap"
+);
 
 console.log("banner-smoke ok");
 console.log(`  keys: ${reference.length} in en/es/ca`);
