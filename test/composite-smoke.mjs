@@ -9,18 +9,16 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { homedir, tmpdir } from "node:os";
+import { browserBinaries, skip } from "./support/env.mjs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const CHROME =
-  process.env.CHROME_PATH ||
-  [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    join(homedir(), ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome")
-  ].find((p) => existsSync(p)) ||
-  "google-chrome";
+// Only a host with no Chromium binary at all may skip. Otherwise a browser that
+// fails to start is a real failure, not an environment answer. The probe is
+// independent of lib/launcher.js so a broken candidate list shows up as red.
+const BROWSERS = browserBinaries();
+if (!BROWSERS.length) skip("composite-smoke", "no Chrome/Chromium/Edge/Brave binary on this host");
+const CHROME = process.env.CHROME_PATH || BROWSERS[0];
 
 // Isolate the launcher's profile, attach file and crop output from the real
 // profile: the service resolves them from $HOME at module load.

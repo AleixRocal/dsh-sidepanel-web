@@ -23,6 +23,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CdpClient } from "../lib/cdp.js";
 import {
   DEFAULT_LOCALE,
@@ -426,9 +428,9 @@ await checkAsync("the platform deduced from the UA never contradicts the exposed
  * 7. Visible-window restart reuses the profile (cookies and logins survive)
  * ------------------------------------------------------------------------- */
 check("the visible restart keeps the same --user-data-dir and drops the headless flags", () => {
-  const bin = "/tmp/human-smoke-chrome";
+  const bin = join(tmpdir(), "human-smoke-chrome");
   writeFileSync(bin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const profileDir = "/tmp/human-smoke-profile";
+  const profileDir = join(tmpdir(), "human-smoke-profile");
   const visible = chromeLaunchPlan({ chromePath: bin, profileDir, headless: false, locale: "ca-ES" });
   const headless = chromeLaunchPlan({ chromePath: bin, profileDir, headless: true, locale: "ca-ES" });
   const userDataDir = (args) => args.find((a) => a.startsWith("--user-data-dir="));
