@@ -4,6 +4,18 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.3] - 2026-12-04
+
+### Added
+
+- **The panel says when the loaded build is not the one on disk.** DSH keeps imported
+  modules in memory, so replacing `lib/` while it runs leaves the old build active with
+  nothing said (2026-12-03: the login fix was on disk, the panel kept the previous shim
+  and logins failed). `/status` now reports `build.stale` with the changed paths, and the
+  Browser tab shows a notice asking for a DSH restart. Detection stats every file and only
+  hashes the ones whose size or mtime moved.
+- **Catalan UI.** `ca` joins `en` and `es`, with all 176 keys translated.
+
 ## [0.5.2] - 2026-12-03
 
 ### Fixed

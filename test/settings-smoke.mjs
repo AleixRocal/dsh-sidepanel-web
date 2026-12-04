@@ -6,6 +6,7 @@
  * ~/.local/state。
  */
 import { execFileSync } from "node:child_process";
+import { isDenied, skip } from "./support/env.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,19 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "ab-settings-"));
 const settingsUrl = new URL("../lib/settings.js", import.meta.url).href;
 const launcherUrl = new URL("../lib/launcher.js", import.meta.url).href;
+
+/** Spawning node is how this test isolates HOME; a host that forbids it is the environment's problem. */
+function runChild(source, env) {
+  try {
+    return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", source], {
+      env: { ...process.env, ...env },
+      encoding: "utf8"
+    }));
+  } catch (error) {
+    if (isDenied(error)) skip("settings-smoke", "this host does not allow spawning node");
+    throw error;
+  }
+}
 
 const childSource = `
 import { readOverrides, writeOverrides, clearOverrides, SETTINGS_FILE } from ${JSON.stringify(settingsUrl)};
@@ -31,10 +45,7 @@ out.afterClear = readOverrides();
 console.log(JSON.stringify(out));
 `;
 
-const result = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", childSource], {
-  env: { ...process.env, HOME: home, XDG_STATE_HOME: "", DSH_SIDEPANEL_STATE_DIR: join(home, "state") },
-  encoding: "utf8"
-}));
+const result = runChild(childSource, { HOME: home, XDG_STATE_HOME: "", DSH_SIDEPANEL_STATE_DIR: join(home, "state") });
 
 const checks = [];
 const check = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail });
@@ -54,10 +65,10 @@ check("settings file follows the state dir override", result.file.startsWith(hom
 const fakeChrome = join(home, "fake-chrome");
 writeFileSync(fakeChrome, "#!/bin/sh\n");
 const launcher = await import(launcherUrl);
-const fromEnv = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+const fromEnv = runChild(`
 import { findChrome, chromeCandidates } from ${JSON.stringify(launcherUrl)};
 console.log(JSON.stringify({ found: findChrome(), hasEnv: chromeCandidates().some((c) => c.source.startsWith("env:") && c.exists), first: chromeCandidates()[0] }));
-`], { env: { ...process.env, HOME: home, DSH_SIDEPANEL_CHROME: fakeChrome }, encoding: "utf8" }));
+`, { HOME: home, DSH_SIDEPANEL_CHROME: fakeChrome });
 
 check("explicit env path wins", fromEnv.found === fakeChrome, fromEnv.found);
 check("env candidate is reported first", fromEnv.first && fromEnv.first.path === fakeChrome, fromEnv.first);
