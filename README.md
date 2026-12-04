@@ -131,7 +131,7 @@ The panel can render a page in two ways. You normally do not need to think about
 - **Device emulation.** Responsive (fits the panel), desktop 1280×800, laptop 1440×900, tablet 768×1024 (iPad UA), phone 390×844 (iPhone UA) and Android 412×915, with touch and matching `devicePixelRatio`.
 - **English, Spanish and Catalan UI** through `ctx.locale`; other locales fall back to English.
 - **Restart notice with both versions.** If `lib/` changes on disk after DSH loaded the plugin, the Browser tab says the loaded build is out of date and, when `package.json` changed too, names the version now on disk; it offers the `dsh web` restart command to copy.
-- **A rejected custom UA is announced.** A custom UA that is not a Chrome UA is ignored; the settings dialog says so instead of silently falling back to the real Chrome version.
+- **A rejected custom UA is announced.** A custom UA that is not a Chrome UA is ignored; the browser settings dialog and the plugin config page say so instead of silently falling back to the real Chrome version.
 
 **Annotating**
 

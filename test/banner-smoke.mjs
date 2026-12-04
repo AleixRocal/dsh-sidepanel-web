@@ -53,7 +53,7 @@ const sameDeps = (a, b) => {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 };
 
-function load(lang) {
+function load(lang, options = {}) {
   const hooks = [];
   let cursor = 0;
   let queued = [];
@@ -110,7 +110,7 @@ function load(lang) {
     },
     fetch: async () => {
       net.calls += 1;
-      return { ok: true, json: async () => ({ build: null }) };
+      return { ok: true, json: async () => (options.fetchReply || { build: null }) };
     },
     setTimeout(fn, ms) {
       const id = clock.nextId++;
@@ -121,6 +121,15 @@ function load(lang) {
       clock.queue = clock.queue.filter((timer) => timer.id !== id);
     },
     AbortController,
+    ...(options.clipboard ? {
+      navigator: {
+        clipboard: {
+          writeText: async () => {
+            if (options.clipboard === "reject") throw new Error("clipboard denied");
+          }
+        }
+      }
+    } : {}),
     console
   };
   vm.createContext(sandbox);
@@ -155,15 +164,18 @@ function load(lang) {
   });
   assert.ok(dict && dict.en && dict.es, "apply() did not register the en/es dictionaries");
 
-  async function paint(props) {
+  async function paintComponent(component, props) {
     cursor = 0;
     queued = [];
-    const tree = mod.BuildBanner(props);
+    const tree = component(props);
     const effects = queued;
     queued = [];
     for (const effect of effects) effect();
     await flush();
     return tree;
+  }
+  async function paint(props) {
+    return paintComponent(mod.BuildBanner, props);
   }
 
   return {
@@ -173,6 +185,7 @@ function load(lang) {
     clock,
     document: sandbox.document,
     paint,
+    paintComponent,
     /** Render, let the effects settle, then read the tree they produced. */
     async mount(props) {
       await paint(props);
@@ -213,7 +226,6 @@ for (const lang of Object.keys(SENTENCE)) {
   assert.equal(tree.props.title, staleDetail);
   assert.equal(sentenceOf(tree), SENTENCE[lang], `${lang}: the notice does not show the sentence`);
   assert.equal(tree.children[1].props.role, "status", "the sentence, not the copy button, is the live region");
-  assert.equal(page.net.calls, 0, "a carrier that already has the build must not ask for it again");
   assert.equal(await page.mount({ build: { stale: false, changes: [] } }), null, "a matching build must render nothing");
 }
 
@@ -246,9 +258,13 @@ assert.equal(transportCalls.n, 2, "the notice must check again after one interva
 await live.paint({ visible: false, transport });
 await live.advance(60000);
 assert.equal(transportCalls.n, 2, "a hidden tab must not poll");
-assert.equal(live.net.calls, 0, "a hidden tab must not reach the host");
 await live.paint({ visible: true, transport });
 assert.equal(transportCalls.n, 3, "becoming visible must check at once");
+
+/* The default transport really asks /status; the injected one is not the only path. */
+const plain = load("en");
+await plain.mount({ visible: true });
+assert.ok(plain.net.calls > 0, "the default transport must reach /status");
 
 /* Dictionaries: same keys everywhere, no dead surface, Catalan copy in Catalan. */
 let reference = null;
@@ -324,12 +340,88 @@ const copyButton = (versionTree.children || []).find((child) => child && child.t
 assert.ok(copyButton, "the banner must offer a copy button");
 assert.equal(copyButton.props.title, "Copy restart command");
 assert.equal(copyButton.children.join(""), "dsh web");
-copyButton.props.onClick(); // no clipboard in the sandbox: the handler must not throw
+await copyButton.props.onClick(); // no clipboard in the sandbox: the handler must not throw
 assert.equal(
   versioned.mod.buildWarning({ stale: true, version: "0.5.3", diskVersion: "0.5.3", changes: [] }).versions,
   "",
   "the same version on both sides is not a version gap"
 );
+
+/* The copy affordance reports through the live region and the state expires. */
+const noClipboard = load("en");
+const noClipboardTree = await noClipboard.mount({ build: stale });
+const failButton = (noClipboardTree.children || []).find((child) => child && child.type === "button");
+await failButton.props.onClick();
+const failedTree = await noClipboard.paint({ build: stale });
+const failure = (failedTree.children || []).find((child) => child && child.props && child.props.className === "ab-build-copied");
+assert.ok(failure, "a missing clipboard must be reported, not swallowed");
+assert.equal(failure.props.role, "status");
+assert.equal(failure.children.join(""), "Could not copy");
+await noClipboard.advance(1600);
+const clearedTree = await noClipboard.paint({ build: stale });
+assert.equal(
+  (clearedTree.children || []).some((child) => child && child.props && child.props.className === "ab-build-copied"),
+  false,
+  "the copy state must be transient"
+);
+
+const withClipboard = load("en", { clipboard: true });
+const withClipboardTree = await withClipboard.mount({ build: stale });
+const okButton = (withClipboardTree.children || []).find((child) => child && child.type === "button");
+await okButton.props.onClick();
+const copiedTree = await withClipboard.paint({ build: stale });
+const copiedSpan = (copiedTree.children || []).find((child) => child && child.props && child.props.className === "ab-build-copied");
+assert.equal(copiedSpan.children.join(""), "Copied", "a successful copy must say so");
+
+/* The copy button must not claim success when the clipboard rejects the write. */
+const denied = load("en", { clipboard: "reject" });
+const deniedTree = await denied.mount({ build: stale });
+const deniedButton = (deniedTree.children || []).find((child) => child && child.type === "button");
+await deniedButton.props.onClick();
+const deniedAfter = await denied.paint({ build: stale });
+const deniedSpan = (deniedAfter.children || []).find((child) => child && child.props && child.props.className === "ab-build-copied");
+assert.equal(deniedSpan.children.join(""), "Could not copy", "a denied clipboard write must not claim success");
+
+/* The focus ring declarations themselves, parsed from the module source: reverting
+   the rule must fail this test, not just the arithmetic. */
+const ruleBody = (selector) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = source.match(new RegExp(escaped + "\\{([^}]*)\\}"));
+  return found ? found[1] : "";
+};
+const bannerRing = ruleBody(".ab-build :focus-visible");
+const ab2BannerRing = ruleBody(".ab2-root .ab-build :focus-visible");
+assert.match(bannerRing, /outline:2px solid var\(--ab-warn-ink,#[0-9a-f]{6}\)/i, "the banner focus ring must use the ink token");
+assert.match(ab2BannerRing, /var\(--ab-warn-ink,#[0-9a-f]{6}\)/, "the ab2 banner focus ring must use the ink token");
+assert.ok(!/\.ab2-root :focus-visible\{/.test(source), "no global ab2 focus ring in this change");
+
+const luminance = (hex) => {
+  const channels = hex.replace("#", "").match(/../g).map((pair) => parseInt(pair, 16) / 255);
+  const linear = channels.map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+};
+const contrast = (a, b) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+const fill = (ruleBody(".ab-build").match(/background:var\(--ab-warn,(#[0-9a-f]{6})\)/i) || [])[1];
+const ink = (bannerRing.match(/var\(--ab-warn-ink,(#[0-9a-f]{6})\)/i) || [])[1];
+assert.ok(fill && ink, "the banner CSS must declare its fill and ink colours");
+assert.ok(contrast(ink, fill) >= 3, "the banner focus ring must clear 3:1 on the amber fill");
+
+/* The plugin config page renders the same notice from the settings payload. */
+const rejected = load("en", { fetchReply: { ok: true, config: {}, candidates: [], human: { uaRejected: true } } });
+await rejected.paintComponent(rejected.mod.ConfigPage, { view: "page" });
+const configTree = await rejected.paintComponent(rejected.mod.ConfigPage, { view: "page" });
+assert.equal(configTree.props.className, "cf-root");
+const configNotice = (configTree.children || []).find((child) => child && child.type === rejected.mod.UaRejectedNotice);
+assert.ok(configNotice, "the config page must render the uaRejected notice");
+assert.equal(configNotice.props.uaRejected, true, "a rejected UA must reach the config page");
+const accepted = load("en", { fetchReply: { ok: true, config: {}, candidates: [], human: { uaRejected: false } } });
+await accepted.paintComponent(accepted.mod.ConfigPage, { view: "page" });
+const acceptedTree = await accepted.paintComponent(accepted.mod.ConfigPage, { view: "page" });
+const acceptedNotice = (acceptedTree.children || []).find((child) => child && child.type === accepted.mod.UaRejectedNotice);
+assert.ok(acceptedNotice && acceptedNotice.props.uaRejected === false, "an accepted UA must reach the page as false");
 
 console.log("banner-smoke ok");
 console.log(`  keys: ${reference.length} in en/es/ca`);

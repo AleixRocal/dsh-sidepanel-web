@@ -134,7 +134,7 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 - **Emulació de dispositiu.** Responsive (s'ajusta al panell), escriptori 1280×800, portàtil 1440×900, tauleta 768×1024 (UA d'iPad), mòbil 390×844 (UA d'iPhone) i Android 412×915, amb touch i `devicePixelRatio` coherent.
 - **Interfície en anglès, castellà i català** via `ctx.locale`; altres idiomes cauen a l'anglès.
 - **Avís de reinici amb les dues versions.** Si `lib/` canvia al disc després que DSH carregui el connector, la pestanya Navegador diu que la build carregada està desactualitzada i, quan també ha canviat `package.json`, diu quina versió hi ha ara al disc; ofereix l'ordre de reinici `dsh web` per copiar.
-- **L'UA personalitzat rebutjat s'anuncia.** Un UA personalitzat que no és de Chrome s'ignora; el diàleg de configuració ho diu en comptes de caure en silenci a la versió real de Chrome.
+- **L'UA personalitzat rebutjat s'anuncia.** Un UA personalitzat que no és de Chrome s'ignora; el diàleg de configuració del navegador i la pàgina de configuració del connector ho diuen en comptes de caure en silenci a la versió real de Chrome.
 
 **Anotació**
 

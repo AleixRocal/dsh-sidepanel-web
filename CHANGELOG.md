@@ -19,7 +19,7 @@ All notable changes to this project. The format follows
   copy button, so the gap is named before the restart.
 - **A rejected custom UA is announced.** A UA that is not a Chrome UA is ignored on purpose; the
   browser settings dialog now says so, in EN/ES/CA, instead of silently keeping the real Chrome version.
-- **Catalan UI.** `ca` joins `en` and `es`, with all 170 keys translated.
+- **Catalan UI.** `ca` joins `en` and `es`, with all 172 keys translated.
 
 ## [0.5.2] - 2026-12-03
 

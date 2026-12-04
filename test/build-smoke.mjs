@@ -85,7 +85,7 @@ const mount = async (dir) => {
     assert.equal(reply.code, 200, "the status route did not answer 200");
     return JSON.parse(reply.body);
   };
-  return { mod, call };
+  return { mod, call, routes };
 };
 
 try {
@@ -213,7 +213,7 @@ try {
 
   /* ------------------------------------------------------------ endpoint half */
   const plugin = pluginCopy();
-  const { call } = await mount(plugin);
+  const { call, mod, routes } = await mount(plugin);
 
   const first = (await call()).build;
   assert.deepEqual(Object.keys(first || {}).sort(), ["changes", "diskVersion", "loadedAt", "stale", "version"]);
@@ -222,6 +222,19 @@ try {
   assert.equal(first.version, diskVersion, "the endpoint reports the version on disk");
   assert.match(first.loadedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(first.changes, []);
+
+  // R3: the plugin config page learns about a rejected UA from the same route.
+  const settingsRoute = routes.get(mod.ROUTES.settings);
+  assert.ok(settingsRoute && typeof settingsRoute.handler === "function", "the settings route was not registered");
+  const settingsReply = { code: 0, body: "" };
+  await settingsRoute.handler(
+    { method: "GET", url: mod.ROUTES.settings, headers: {} },
+    { writeHead(code) { settingsReply.code = code; }, setHeader() {}, end(body) { settingsReply.body = String(body || ""); } }
+  );
+  assert.equal(settingsReply.code, 200, "the settings route did not answer 200");
+  const settingsBody = JSON.parse(settingsReply.body);
+  assert.equal(typeof settingsBody.human, "object", "the settings payload must carry the human state");
+  assert.equal(typeof settingsBody.human.uaRejected, "boolean", "the config page needs uaRejected as a boolean");
 
   // Touch a lib file after the baseline: the same endpoint must say stale and
   // name the file. (mtime only first: that must stay quiet.)
