@@ -174,7 +174,8 @@ async function main() {
     `insert: the note must headline the block (${insertDraft})`
   );
   assert.match(insertDraft, /· Element: button#place-order/, "insert: the element is missing");
-  assert.match(insertDraft, /· Details JSON: \/tmp\/annotation\.json#1/, "insert: the detail pointer is missing");
+  // The mock's file path depends on os.tmpdir(); only the pointer shape is ours.
+  assert.match(insertDraft, /· Details JSON: .*annotation\.json#1$/m, "insert: the detail pointer is missing");
   assert.ok(!/· HTML:|· Styles:|Screenshot:|<button/i.test(insertDraft), "insert: the block must stay compact");
   assert.ok(Array.isArray(results.insert.attached) && results.insert.attached.length > 0, "insert: no attachment id reached the composer");
   assert.ok(results.insert.draftFiles && results.insert.draftFiles.length > 0, "insert: conversation.createDrafts received no file");
@@ -193,7 +194,7 @@ async function main() {
   );
   assert.match(nativeDraft, /· Element: button#cta/, "insert-native: the element is missing");
   assert.match(nativeDraft, /· Selector: #cta/, "insert-native: the selector is missing");
-  assert.match(nativeDraft, /· Details JSON: \/tmp\/annotation\.json#1/, "insert-native: the detail pointer is missing");
+  assert.match(nativeDraft, /· Details JSON: .*annotation\.json#1$/m, "insert-native: the detail pointer is missing");
   assert.ok(!/· HTML:|· Styles:|Screenshot:|<button/i.test(nativeDraft), "insert-native: the block must stay compact");
   assert.equal(results["insert-native"].files.length, 1, "insert-native: expected exactly one annotated image");
   assert.equal(results["insert-native"].files[0].name, "annotations.png", "insert-native: the image is not the composite");

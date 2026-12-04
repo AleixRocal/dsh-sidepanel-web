@@ -48,6 +48,18 @@ import { DEFAULTS, resolveConfig } from "../lib/index.js";
 const PROFILE_DIR = mkdtempSync(join(tmpdir(), "human-smoke-profile-"));
 const RESTART_DIR = mkdtempSync(join(tmpdir(), "human-smoke-restart-"));
 
+// Chrome's helper processes can still hold the profile dirs when shutdown()
+// returns; retries cover that, and a failed cleanup must not fail the suite.
+function removeProfileDirs(dirs) {
+  for (const dir of dirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`[human-smoke] left ${dir} behind: ${String((error && error.code) || error)}`);
+    }
+  }
+}
+
 const checks = [];
 function check(name, fn) {
   fn();
@@ -607,7 +619,7 @@ if (real.attempted) {
 }
 
 await new Promise((resolve) => server.close(resolve));
-for (const dir of [PROFILE_DIR, RESTART_DIR]) rmSync(dir, { recursive: true, force: true });
+removeProfileDirs([PROFILE_DIR, RESTART_DIR]);
 
 console.log(
   JSON.stringify(

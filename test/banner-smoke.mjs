@@ -171,6 +171,7 @@ function load(lang) {
     dict,
     net,
     clock,
+    document: sandbox.document,
     paint,
     /** Render, let the effects settle, then read the tree they produced. */
     async mount(props) {
@@ -287,6 +288,24 @@ for (const lang of Object.keys(UA_SENTENCE)) {
   assert.equal(page.mod.UaRejectedNotice({}), null, "a missing uaRejected must show nothing");
   assert.equal(page.mod.UaRejectedNotice(undefined), null, "no status yet must show nothing");
 }
+
+/* A backgrounded browser tab is not on screen even when the panel is visible. */
+const background = load("en");
+background.document.hidden = true;
+const backgroundCalls = { n: 0 };
+await background.mount({
+  visible: true,
+  transport: async () => {
+    backgroundCalls.n += 1;
+    return { build: stale };
+  }
+});
+assert.equal(backgroundCalls.n, 0, "a backgrounded tab must not poll");
+await background.advance(15000);
+assert.equal(backgroundCalls.n, 0, "a backgrounded tab must stay quiet");
+background.document.hidden = false;
+await background.advance(15000);
+assert.equal(backgroundCalls.n, 1, "the first tick after the tab returns must check");
 
 /* The stale-build notice names both versions and offers the restart command. */
 const versioned = load("en");

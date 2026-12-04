@@ -133,7 +133,7 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 - **Porta el teu navegador.** Apunta `cdpUrl`/`wsUrl` a qualsevol Chrome amb `--remote-debugging-port`, deixa que el plugin en descobreixi un o deixa que n'arrenqui un amb perfil persistent.
 - **Emulació de dispositiu.** Responsive (s'ajusta al panell), escriptori 1280×800, portàtil 1440×900, tauleta 768×1024 (UA d'iPad), mòbil 390×844 (UA d'iPhone) i Android 412×915, amb touch i `devicePixelRatio` coherent.
 - **Interfície en anglès, castellà i català** via `ctx.locale`; altres idiomes cauen a l'anglès.
-- **Avís de reinici amb les dues versions.** Si `lib/` canvia al disc després que DSH carregui el connector, la pestanya Navegador diu quina build està carregada i quina hi ha a la carpeta, i ofereix l'ordre de reinici `dsh web` per copiar.
+- **Avís de reinici amb les dues versions.** Si `lib/` canvia al disc després que DSH carregui el connector, la pestanya Navegador diu que la build carregada està desactualitzada i, quan també ha canviat `package.json`, diu quina versió hi ha ara al disc; ofereix l'ordre de reinici `dsh web` per copiar.
 - **L'UA personalitzat rebutjat s'anuncia.** Un UA personalitzat que no és de Chrome s'ignora; el diàleg de configuració ho diu en comptes de caure en silenci a la versió real de Chrome.
 
 **Anotació**
@@ -391,7 +391,6 @@ Les captures formen part del lliurament, així que segueixen una regla dura: **c
 - **WebSocket/HMR no es proxien** al portador natiu. Els servidors de desenvolupament serveixen la pàgina, però el hot reload pot no funcionar; canvia a la vista CDP.
 - **Galetes** al portador natiu viuen al pot del host (`lib/cookies.js`), amb domini, camí i expiració: un SSO entre subdominis i un reinici del procés no perden el login. El portador CDP fa servir el perfil del navegador.
 - **La llista de public suffixes és un subconjunt.** Es reconeixen les entrades multilabel que surten als logins reals (`co.uk`, `com.br`, `com.au`, `co.jp`, `github.io`…), no el PSL complet, perquè el mòdul no té dependències: un sufix desconegut s'accepta.
-- **Un `ua` que no sigui de Chrome s'ignora en silenci.** El navegador arrenca amb l'UA derivat de la seva versió real i `/status` ho diu amb `uaRejected: true`; el panell encara no mostra aquest avís.
 - **La finestra visible manté el `profileDir`.** Reiniciar per resoldre un captcha conserva les galetes, i també qualsevol estat del perfil que hi hagués.
 - **Un lloc proxificat mateix-origen pot cridar `POST /api/sidepanel-web/cookies`**, perquè el guard de DSH no hi afegeix cap fence propi. La ruta només accepta `clear`: com a molt et tanca la sessió del portador natiu, mai no llegeix cap valor (`GET` no retorna valors ni el camí del fitxer).
 - **Iframes cross-origin i shadow DOM tancat** no es poden anotar; només el contenidor.
