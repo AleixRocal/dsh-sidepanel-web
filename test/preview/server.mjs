@@ -11,6 +11,7 @@
  */
 import http from "node:http";
 import { readFileSync, createReadStream, statSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overlayScript } from "../../lib/page.js";
@@ -180,7 +181,7 @@ ${overlayScript(nonce, "http://shop.local")}</body></html>`;
   if (p === "/api/sidepanel-web/crop" && req.method === "POST") {
     return json(res, 200, {
       ok: true,
-      file: "/tmp/annotation-crop.png",
+      file: join(tmpdir(), "annotation-crop.png"),
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nH0AAAAASUVORK5CYII=",
       size: { w: 1, h: 1 },
       tag: "button"
@@ -192,13 +193,13 @@ ${overlayScript(nonce, "http://shop.local")}</body></html>`;
     try { lastComposite = JSON.parse(body || "{}"); } catch {}
     return json(res, 200, {
       ok: true,
-      file: "/tmp/annotations.png",
+      file: join(tmpdir(), "annotations.png"),
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nH0AAAAASUVORK5CYII=",
       size: { w: 1, h: 1 }
     });
   }
   if (p === "/api/sidepanel-web/annotations" && req.method === "POST") {
-    return json(res, 200, { ok: true, file: "/tmp/annotation.json" });
+    return json(res, 200, { ok: true, file: join(tmpdir(), "annotation.json") });
   }
   if (p === "/api/sidepanel-web/mark" && req.method === "POST") {
     return json(res, 200, { ok: true, n: 1 });

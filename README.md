@@ -129,7 +129,9 @@ The panel can render a page in two ways. You normally do not need to think about
 - **Address-bar history.** The pages this tab already opened come back as native suggestions while you type (newest first, deduped, capped at 30). The remote carrier feeds the list from the URL the `/status` poll reports, redirects and in-page links included; the native carrier reuses its own back/forward stack, so the two cannot disagree.
 - **Bring your own browser.** Point `cdpUrl`/`wsUrl` at any Chrome started with `--remote-debugging-port`, let the plugin discover one, or let it launch its own with a persistent profile.
 - **Device emulation.** Responsive (fits the panel), desktop 1280×800, laptop 1440×900, tablet 768×1024 (iPad UA), phone 390×844 (iPhone UA) and Android 412×915, with touch and matching `devicePixelRatio`.
-- **English and Spanish UI** through `ctx.locale`; other locales fall back to English.
+- **English, Spanish and Catalan UI** through `ctx.locale`; other locales fall back to English.
+- **Restart notice with both versions.** If `lib/` changes on disk after DSH loaded the plugin, the Browser tab says the loaded build is out of date and, when `package.json` changed too, names the version now on disk; it offers the `dsh web` restart command to copy.
+- **A rejected custom UA is announced.** A custom UA that is not a Chrome UA is ignored; the browser settings dialog and the plugin config page say so instead of silently falling back to the real Chrome version.
 
 **Annotating**
 
@@ -386,7 +388,6 @@ Screenshots are part of the deliverable, so they follow a hard rule: **no real u
 - **WebSocket/HMR is not proxied** in the native carrier. Dev servers still serve the page, but hot reload may not work; switch to the CDP view for HMR.
 - **Cookies** in the native carrier live in the host jar (`lib/cookies.js`), with domain, path and expiry, so SSO across subdomains and a process restart keep the login. The CDP carrier uses the browser's own profile.
 - **The public-suffix list is a subset.** It covers the multilabel entries real logins meet (`co.uk`, `com.br`, `com.au`, `co.jp`, `github.io`…), not the full PSL, because the module has no dependencies: an unknown suffix is accepted.
-- **A `ua` that is not a Chrome UA is ignored silently.** The browser starts with the UA derived from its real version and `/status` reports `uaRejected: true`; the panel does not show that notice yet.
 - **The visible window keeps the `profileDir`.** Restarting to solve a captcha keeps the cookies, and any other state the profile already had.
 - **A same-origin proxied site can call `POST /api/sidepanel-web/cookies`**, because DSH's real guard adds no fence of its own. The route only accepts `clear`: at worst it logs you out of the native carrier, it never reads a value (`GET` returns neither values nor the file path).
 - **Cross-origin iframes and closed shadow DOM** cannot be annotated; only their container.

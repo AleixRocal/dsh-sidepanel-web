@@ -21,7 +21,7 @@
  * Run with: node test/human-smoke.mjs
  */
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +42,23 @@ import {
 import { chromeLaunchPlan, launchChrome, stopChrome } from "../lib/launcher.js";
 import { AnnotateBrowserService, DEVICE_PRESETS } from "../lib/service.js";
 import { DEFAULTS, resolveConfig } from "../lib/index.js";
+
+// Per-run profile dirs: "/tmp" resolves to C:/tmp on Windows, where the run has
+// no business writing.
+const PROFILE_DIR = mkdtempSync(join(tmpdir(), "human-smoke-profile-"));
+const RESTART_DIR = mkdtempSync(join(tmpdir(), "human-smoke-restart-"));
+
+// Chrome's helper processes can still hold the profile dirs when shutdown()
+// returns; retries cover that, and a failed cleanup must not fail the suite.
+function removeProfileDirs(dirs) {
+  for (const dir of dirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`[human-smoke] left ${dir} behind: ${String((error && error.code) || error)}`);
+    }
+  }
+}
 
 const checks = [];
 function check(name, fn) {
@@ -77,7 +94,7 @@ class FakeCdp {
   }
 }
 
-const OWN_BROWSER = { wsUrl: "ws://127.0.0.1:1/devtools/browser/x", pid: 1234, profileDir: "/tmp/human-smoke-profile", reused: false };
+const OWN_BROWSER = { wsUrl: "ws://127.0.0.1:1/devtools/browser/x", pid: 1234, profileDir: PROFILE_DIR, reused: false };
 
 /* ------------------------------------------------------------------------- *
  * 1. Chrome command line, both modes
@@ -489,7 +506,7 @@ const PROBE =
   "languages:navigator.languages,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone," +
   "ownWebdriverProperty:Object.getOwnPropertyDescriptor(navigator,'webdriver') ? true : false})";
 
-const launched = await launchChrome({ headless: true, profileDir: "/tmp/human-smoke-profile", locale: "ca-ES" }).catch((error) => ({
+const launched = await launchChrome({ headless: true, profileDir: PROFILE_DIR, locale: "ca-ES" }).catch((error) => ({
   error: String((error && error.message) || error)
 }));
 
@@ -533,7 +550,7 @@ if (!launched || !launched.wsUrl) {
 /* ------------------------------------------------------------------------- *
  * 10. Restart on the same profile, and a device preset on the live page
  * ------------------------------------------------------------------------- */
-const restart = { attempted: real.attempted, profileDir: "/tmp/human-smoke-restart", recovered: false, reusedProfileDir: false, deviceSwitch: false };
+const restart = { attempted: real.attempted, profileDir: RESTART_DIR, recovered: false, reusedProfileDir: false, deviceSwitch: false };
 if (real.attempted) {
   const baseConfig = {
     headless: true,
@@ -602,6 +619,7 @@ if (real.attempted) {
 }
 
 await new Promise((resolve) => server.close(resolve));
+removeProfileDirs([PROFILE_DIR, RESTART_DIR]);
 
 console.log(
   JSON.stringify(
@@ -613,7 +631,7 @@ console.log(
       restart,
       ua: uaFor("142.0.7339.80"),
       defaultLocale: DEFAULT_LOCALE,
-      profileDir: "/tmp/human-smoke-profile"
+      profileDir: PROFILE_DIR
     },
     null,
     1

@@ -14,7 +14,12 @@ All notable changes to this project. The format follows
   and logins failed). `/status` now reports `build.stale` with the changed paths, and the
   Browser tab shows a notice asking for a DSH restart. Detection stats every file and only
   hashes the ones whose size or mtime moved.
-- **Catalan UI.** `ca` joins `en` and `es`, with all 176 keys translated.
+- **The restart notice names both builds and copies the restart command.** `/status` also reports
+  `build.diskVersion`; the notice now reads "loaded X · disk Y" and offers the `dsh web` command as a
+  copy button, so the gap is named before the restart.
+- **A rejected custom UA is announced.** A UA that is not a Chrome UA is ignored on purpose; the
+  browser settings dialog now says so, in EN/ES/CA, instead of silently keeping the real Chrome version.
+- **Catalan UI.** `ca` joins `en` and `es`, with all 172 keys translated.
 
 ## [0.5.2] - 2026-12-03
 
