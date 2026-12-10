@@ -4,6 +4,29 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.4] - 2026-12-10
+
+### Added
+
+- **The restart notice names both builds and copies the restart command.** `/status` also reports
+  `build.diskVersion`; the notice now reads "loaded X · disk Y" and offers the `dsh web` command as a
+  copy button, so the gap is named before the restart.
+- **A rejected custom UA is announced.** A UA that is not a Chrome UA is ignored on purpose; the
+  browser settings dialog and the plugin config page now say so, in EN/ES/CA, instead of silently
+  keeping the real Chrome version.
+
+### Fixed
+
+- **A file replaced before the panel opens still counts as a change.** The build fingerprint is
+  taken when the plugin loads, not on the first `/status`, so an update that lands during DSH boot
+  still raises the restart notice. A failed read is retried on the next poll and logged once per
+  outage, instead of staying silent for the process lifetime.
+- **The stale-build notice is readable.** A translucent amber over a light surface sat at 1.7:1;
+  the notice now uses a solid warn fill (7.3:1 text, 4.1:1 edge) with a visible focus ring in both
+  carriers, and it reuses the `/status` poll the panel already makes instead of a second request.
+- **The locales match the UI.** `ca`, `en` and `es` carry the restart-notice and rejected-UA keys,
+  and the annotation-detail keys no longer in use are gone.
+
 ## [0.5.3] - 2026-12-04
 
 ### Added
@@ -14,12 +37,7 @@ All notable changes to this project. The format follows
   and logins failed). `/status` now reports `build.stale` with the changed paths, and the
   Browser tab shows a notice asking for a DSH restart. Detection stats every file and only
   hashes the ones whose size or mtime moved.
-- **The restart notice names both builds and copies the restart command.** `/status` also reports
-  `build.diskVersion`; the notice now reads "loaded X · disk Y" and offers the `dsh web` command as a
-  copy button, so the gap is named before the restart.
-- **A rejected custom UA is announced.** A UA that is not a Chrome UA is ignored on purpose; the
-  browser settings dialog now says so, in EN/ES/CA, instead of silently keeping the real Chrome version.
-- **Catalan UI.** `ca` joins `en` and `es`, with all 172 keys translated.
+- **Catalan UI.** `ca` joins `en` and `es`, with all 176 keys translated.
 
 ## [0.5.2] - 2026-12-03
 
