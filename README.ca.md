@@ -15,7 +15,7 @@
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web"><img alt="GitHub Packages" src="https://img.shields.io/badge/GitHub%20Packages-mirror-24292f?logo=github"></a>
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/LICENSE"><img alt="Llicència MIT" src="https://img.shields.io/github/license/AleixRocal/dsh-sidepanel-web"></a>
   <img alt="DSH 0.2.1-rc.2 a 0.3" src="https://img.shields.io/badge/DSH-0.2.1--rc.2%20%E2%86%92%200.3-4f46e5">
-  <img alt="Node 22.19+" src="https://img.shields.io/badge/node-%E2%89%A522.19-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white">
   <a href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin"><img alt="Market: listed" src="https://img.shields.io/badge/market-listed-2ea44f"></a>
 </p>
 
@@ -149,27 +149,33 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 
 ### Requisits
 
-- DSH **0.2.1-rc.2** o superior, per sota de `0.3.0` (perfil Web).
-- Node.js **22.19+**.
+- DSH **0.2.1-rc.2** o superior, per sota de `0.4.0` (inclou DSH 0.3.0-rc.4; perfil Web).
+- Node.js **22+**.
 - Un navegador basat en Chromium al host. El plugin detecta Chrome/Chromium; la caché de Chromium de Playwright també funciona.
 
 ### Instal·lació
 
 ```bash
-# des de npm
-dsh plugin --profile web add dsh-sidepanel-web
-
-# des de GitHub
-dsh plugin --profile web add github:AleixRocal/dsh-sidepanel-web
-
-# o des d'un clon local, mentre desenvolupes
+# des d'un clon local (recomanat mentre desenvolupes; aquest checkout és la 0.5.6)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
-dsh plugin --profile web add link:/absolute/path/to/dsh-sidepanel-web
+cd dsh-sidepanel-web
+dsh plugin --profile web add link:"$PWD"
+
+# o des d'un tarball empaquetat des d'aquest checkout
+npm pack
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 ```
 
 Reinicia `dsh web` una vegada i refresca la GUI. La pestanya **Navegador** apareix a la guia del panell dret.
 
-També hi ha una còpia amb scope (`@aleixrocal/dsh-sidepanel-web`) a [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); el paquet canònic és el de npmjs. Per instal·lar el mirall cal un token amb `read:packages` i `@aleixrocal:registry=https://npm.pkg.github.com`.
+> [!IMPORTANT]
+> **La 0.5.6 no està publicada a npm.** És la versió local que afegeix el suport a DSH 0.3.0-rc.4 (finestra del manifest `>=0.2.1-rc.2 <0.4.0-0`). L'última versió publicada a npm, la 0.5.5, declara `engines.dsh` `<0.3.0-0`, de manera que DSH 0.3.0-rc.4 la rebutja com a `incompatible-version`. Fins que es publiqui una versió amb la finestra ampliada, instal·la des d'un clon local o d'un tarball que hagis empaquetat tu. Les mateixes ordres valen a PowerShell, on `$PWD` és el directori actual. Quan existeixi aquesta versió, fixa-la explícitament:
+>
+> ```bash
+> dsh plugin --profile web add dsh-sidepanel-web@<version>
+> ```
+
+També hi ha una còpia amb scope (`@aleixrocal/dsh-sidepanel-web`) a [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); el paquet canònic és el de npmjs. Per instal·lar el mirall cal un token amb `read:packages` i `@aleixrocal:registry=https://npm.pkg.github.com`. Les versions publicades anteriors a la 0.5.6 no inclouen l'admissió de rc.4 al host.
 
 ### Primera pàgina
 
@@ -375,11 +381,11 @@ Les captures formen part del lliurament, així que segueixen una regla dura: **c
 
 ## Seguretat
 
-- Totes les rutes del host criden `connection.requestRejection(req)`; el servidor web està lligat a loopback. L'única excepció és la ruta del proxy que accepta la galeta efímera de captura d'abaix, que no pot arribar a cap altra ruta.
+- **L'admissió de rutes segueix les regles del host.** Amb DSH 0.3.0-rc.4 cada ruta nominal del host es registra amb `auth: "required"`: el host només l'admet amb una sessió DSH viva, abans que s'executi el handler. El prefix del proxy `/api/sidepanel-web/p/` fa servir un selector d'`auth` (`proxyAuth`) que retorna `anonymous` només quan la petició porta la galeta de captura vigent d'aquest procés, comparada en temps constant, i `required` en qualsevol altre cas. Als hosts antics que encara exposen `connection.requestRejection(req)`, el handler continua cridant-lo com a segona comprovació (`denied()`); rc.4 va retirar aquell mètode. El servidor web està lligat a loopback.
 - El proxy reescriptor només accepta **hosts locals/dev** (localhost, `*.local`, rangs privats, loopback i link-local). Les URL públiques es rebutgen i les gestiona el portador CDP, tret que l'origen s'hagi forçat explícitament a la vista nativa.
 - L'iframe natiu corre amb sandbox (`allow-scripts allow-forms allow-same-origin allow-popups` per a pàgines locals). `allow-same-origin` és necessari perquè el document del proxy conservi galetes i API; també vol dir que una pàgina proxificada comparteix l'origen de DSH. Només proxifica pàgines de confiança.
 - **Forçar la vista nativa és un override explícit.** Deixa passar un origen públic pel proxy same-origin; aquella pàgina comparteix l'origen de DSH (DOM, galetes, crides a l'API). La política per defecte continua rebutjant hosts públics. Força només llocs de confiança.
-- **Credencial del capturador.** El Chromium del plugin no té sessió de navegador de DSH, així que el host posa una galeta `sidepanel_render` a l'origen de DSH, limitada a `/api/sidepanel-web/p/`, HttpOnly, aleatòria per procés i esborrada després de la captura. Només desbloqueja aquella ruta del proxy; el JS de la pàgina no la pot llegir i no s'envia mai a un origen que no sigui DSH.
+- **Credencial del capturador.** El Chromium del plugin no té sessió de navegador de DSH, així que el host posa una galeta `sidepanel_render` a l'origen de DSH, limitada a `/api/sidepanel-web/p/`, HttpOnly, aleatòria per procés (24 bytes en hex) i esborrada després de la captura. Només desbloqueja aquell prefix del proxy —mai una ruta nominal—; el JS de la pàgina no la pot llegir i no s'envia mai a un origen que no sigui DSH.
 - El navegador del host fa servir un perfil dedicat i ignora errors de certificat (necessari per als servidors locals autosignats). El portador CDP té les capacitats del navegador al qual l'apuntes.
 - El text de les anotacions i el contingut de la pàgina són dades no confiables per a l'agent.
 - Reporta vulnerabilitats en privat via [SECURITY.md](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/SECURITY.md); no obris un issue públic.
@@ -412,20 +418,30 @@ lib/
   client.js       pestanya, portadors, pont de l'overlay, composer
 assets/           icon.svg, icon.png, icon-180.png, banner.png, screenshots/
 test/             smoke tests i harness de preview/mockups
-docs/             recerca d'integració amb DSH Web i model de col·laboració (català)
+docs/             guies d'arquitectura/operacions, verificació, manteniment i desenvolupament de plugins; recerca històrica d'integració amb DSH Web i model de col·laboració (català)
+scripts/          comprovacions offline de documentació, compatibilitat i doctor (sense dependències)
+skills/           skill de contribució que enllaça les guies
 ```
 
 ```bash
 npm run check          # node --check de tots els fitxers font
-npm test               # regles d'URL + proves de reescriptura del proxy
-npm run test:ui        # Esc, inserció nativa i adjunts compostos (necessita Chromium)
+npm test               # 13 smoke tests offline, inclou l'admissió del host rc.4 (sense Chromium)
+npm run test:rc4-host  # només el contracte d'admissió del host DSH 0.3.0-rc.4
+npm run verify:docs    # enllaços, àncores, scripts npm citats, matriu de tests, versions i empaquetatge
+npm run compat         # compatibility.json concorda amb package.json
+npm run doctor         # salut del checkout (versió del host DSH sense avaluar)
+node scripts/compatibility.mjs --host 0.3.0-rc.4     # finestra declarada + registre de hosts verificats
+node scripts/doctor.mjs --host-version 0.3.0-rc.4    # afegeix l'avaluació del host
+npm run test:ui        # client real al harness de preview (necessita Chromium i els fitxers vendor del preview)
 npm run test:composite # render compost real amb pins (necessita Chromium)
 npm run smoke          # smoke test del host amb CDP (necessita Chromium)
-npm run mockups        # regenera assets/banner.png i assets/screenshots
+npm run mockups        # regenera assets/banner.png i assets/screenshots (necessita Chromium)
 dsh plugin --profile web add link:"$PWD"
 ```
 
 Les notes de versió viuen a [`CHANGELOG.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md).
+
+Les guies de verificació, manteniment, desenvolupament de plugins i arquitectura són a la taula *Documentation & development* del [README en anglès](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/README.md#documentation--development).
 
 El harness de preview renderitza el `lib/client.js` real amb un backend mock:
 
@@ -443,7 +459,7 @@ Listat a [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-
 - [x] El repositori és públic i el topic `dsh-plugin` està posat.
 - [x] `package.json` declara `dsh.bundle` i inclou [`cordis.patch.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/cordis.patch.yml).
 - [x] Icona raster a `assets/icon-180.png` i captures de botiga a [`screenshots.json`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/screenshots.json).
-- [x] Entrada a [`market/entry.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/market/entry.yml).
+- [x] Entrada de marketplace `market/entry.yml`.
 - [x] Paquet publicat com a [`dsh-sidepanel-web`](https://www.npmjs.com/package/dsh-sidepanel-web) a npm.
 
 ## Contribuir

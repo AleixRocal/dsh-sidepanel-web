@@ -15,7 +15,7 @@
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web"><img alt="GitHub Packages" src="https://img.shields.io/badge/GitHub%20Packages-mirror-24292f?logo=github"></a>
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/AleixRocal/dsh-sidepanel-web"></a>
   <img alt="DSH 0.2.1-rc.2 到 0.3" src="https://img.shields.io/badge/DSH-0.2.1--rc.2%20%E2%86%92%200.3-4f46e5">
-  <img alt="Node 22.19+" src="https://img.shields.io/badge/node-%E2%89%A522.19-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white">
   <a href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin"><img alt="市场：已收录" src="https://img.shields.io/badge/market-listed-2ea44f"></a>
 </p>
 
@@ -149,27 +149,33 @@
 
 ### 要求
 
-- DSH **0.2.1-rc.2** 或更高，低于 `0.3.0`（Web profile）。
-- Node.js **22.19+**。
+- DSH **0.2.1-rc.2** 或更高，低于 `0.4.0`（包含 DSH 0.3.0-rc.4；Web profile）。
+- Node.js **22+**。
 - 宿主机上有基于 Chromium 的浏览器。插件会自动检测 Chrome/Chromium；Playwright 的 Chromium 缓存也可以。
 
 ### 安装
 
 ```bash
-# 从 npm
-dsh plugin --profile web add dsh-sidepanel-web
-
-# 从 GitHub
-dsh plugin --profile web add github:AleixRocal/dsh-sidepanel-web
-
-# 或从本地克隆，开发时用
+# 从本地克隆安装（开发时推荐；本检出为 0.5.6）
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
-dsh plugin --profile web add link:/absolute/path/to/dsh-sidepanel-web
+cd dsh-sidepanel-web
+dsh plugin --profile web add link:"$PWD"
+
+# 或从本检出打包出的 tarball 安装
+npm pack
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 ```
 
 重启一次 `dsh web` 并刷新 GUI。右侧边栏的引导里会出现 **浏览器** 标签页。
 
-带 scope 的副本（`@aleixrocal/dsh-sidepanel-web`）也发布在 [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web)；规范包仍然是 npmjs 上的那个。安装镜像需要带 `read:packages` 的 token 和 `@aleixrocal:registry=https://npm.pkg.github.com`。
+> [!IMPORTANT]
+> **0.5.6 尚未发布到 npm。** 它是加入 DSH 0.3.0-rc.4 支持的本地工作版本（manifest 窗口为 `>=0.2.1-rc.2 <0.4.0-0`）。npm 上最新的 0.5.5 声明 `engines.dsh` 为 `<0.3.0-0`，因此 DSH 0.3.0-rc.4 会以 `incompatible-version` 拒绝它。在带扩展窗口的版本发布之前，请从本地克隆或自行打包的 tarball 安装。同样的命令也适用于 PowerShell，其中 `$PWD` 是当前目录。等这样的版本发布后，请显式固定版本：
+>
+> ```bash
+> dsh plugin --profile web add dsh-sidepanel-web@<version>
+> ```
+
+带 scope 的副本（`@aleixrocal/dsh-sidepanel-web`）也发布在 [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web)；规范包仍然是 npmjs 上的那个。安装镜像需要带 `read:packages` 的 token 和 `@aleixrocal:registry=https://npm.pkg.github.com`。0.5.6 之前已发布的版本不包含 rc.4 的宿主路由准入。
 
 ### 第一个页面
 
@@ -375,11 +381,11 @@ DSH Web GUI
 
 ## 安全
 
-- 宿主机的每条路由都会调用 `connection.requestRejection(req)`；Web 服务器绑定在回环地址。唯一的例外是代理路由接受下面这个一次性截图凭据，它无法访问其他任何路由。
+- **路由准入遵循宿主机规则。** 在 DSH 0.3.0-rc.4 下，每条具名宿主路由都以 `auth: "required"` 注册：宿主机只在存在有效 DSH 会话时放行，而且是在 handler 运行之前。代理前缀 `/api/sidepanel-web/p/` 使用 `auth` 选择器（`proxyAuth`）：只有请求携带当前进程的截图 Cookie 且常量时间比较通过时才返回 `anonymous`，其余返回 `required`。对于仍暴露 `connection.requestRejection(req)` 的旧宿主机，handler 会继续调用它作为第二道检查（`denied()`）；rc.4 已移除该方法。Web 服务器只绑定回环地址。
 - 重写代理默认只接受 **本地/开发主机**（localhost、`*.local`、私有、回环和 link-local 范围）。公共 URL 会被拒绝，交给 CDP 载体 —— 除非该 origin 被显式强制到原生视图。
 - 原生 iframe 在 sandbox 里运行（本地代理页面用 `allow-scripts allow-forms allow-same-origin allow-popups`）。`allow-same-origin` 是代理文档保留 Cookie 和 API 所必需的；这也意味着被代理页面与 DSH 同源。只代理你信任的页面。
 - **强制原生视图是显式覆盖。** 它让公共 origin 走同源代理；该页面因而与 DSH 同源（DOM、Cookie、API 调用）。默认策略仍然拒绝公共主机。只强制你信任的站点。
-- **截图渲染凭据。** 插件自己的 Chromium 没有 DSH 浏览器会话，所以宿主机在 DSH origin 上设置一个 `sidepanel_render` Cookie：限定在 `/api/sidepanel-web/p/` 路径、HttpOnly、每次进程随机生成、截图后立即删除。它只解锁这条代理路由；页面 JS 读不到，也永远不会发往非 DSH origin。
+- **截图渲染凭据。** 插件自己的 Chromium 没有 DSH 浏览器会话，所以宿主机在 DSH origin 上设置一个 `sidepanel_render` Cookie：限定在 `/api/sidepanel-web/p/` 路径、HttpOnly、每进程随机生成（24 字节十六进制）、截图后立即删除。它只解锁这条代理前缀，永远不解锁具名路由；页面 JS 读不到，也永远不会发往非 DSH origin。
 - 宿主机浏览器使用专用配置，并忽略证书错误（本地自签名开发服务器需要）。CDP 载体拥有你指向的浏览器的能力。
 - 标注文本和页面内容对 agent 来说是不可信数据。
 - 通过 [SECURITY.md](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/SECURITY.md) 私下报告漏洞；不要开公开 issue。
@@ -412,20 +418,30 @@ lib/
   client.js       标签页、载体、overlay 桥、输入框
 assets/           icon.svg、icon.png、icon-180.png、banner.png、screenshots/
 test/             smoke 测试和 preview/mockup harness
-docs/             DSH Web 集成研究与协作模式（加泰罗尼亚语）
+docs/             架构与运维、验证、维护和插件开发指南；历史性 DSH Web 集成研究与协作模式（加泰罗尼亚语）
+scripts/          离线的文档、兼容性与 doctor 检查（零依赖）
+skills/           链接到各指南的贡献者 skill
 ```
 
 ```bash
 npm run check          # 对所有源文件跑 node --check
-npm test               # URL 规则 + 代理重写 smoke 测试
-npm run test:ui        # Esc、原生命令插入、合成图片附件（需要 Chromium）
+npm test               # 13 个离线 smoke 测试，包含 rc.4 宿主准入（不需要 Chromium）
+npm run test:rc4-host  # 只跑 DSH 0.3.0-rc.4 宿主准入契约
+npm run verify:docs    # 链接、锚点、引用的 npm 脚本、测试矩阵、版本与打包一致性
+npm run compat         # 检查 compatibility.json 与 package.json 是否一致
+npm run doctor         # 检出健康检查（不评估 DSH 宿主版本）
+node scripts/compatibility.mjs --host 0.3.0-rc.4     # 声明窗口 + 已验证宿主记录
+node scripts/doctor.mjs --host-version 0.3.0-rc.4    # 加上宿主版本评估
+npm run test:ui        # preview harness 中的真实客户端（需要 Chromium 与 preview vendor 文件）
 npm run test:composite # 真实 Chromium 合成渲染，带标注钉（需要 Chromium）
 npm run smoke          # 宿主 CDP smoke 测试（需要 Chromium）
-npm run mockups        # 重新生成 assets/banner.png 和 assets/screenshots
+npm run mockups        # 重新生成 assets/banner.png 和 assets/screenshots（需要 Chromium）
 dsh plugin --profile web add link:"$PWD"
 ```
 
 版本说明在 [`CHANGELOG.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md)。
+
+验证、维护、插件开发与架构指南见英文 [README 的 *Documentation & development* 表](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/README.md#documentation--development)。
 
 preview harness 用 mock 后端渲染真实的 `lib/client.js`：
 
@@ -443,7 +459,7 @@ node test/preview/server.mjs
 - [x] 仓库公开，已设置 `dsh-plugin` topic。
 - [x] `package.json` 声明 `dsh.bundle`，并包含 [`cordis.patch.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/cordis.patch.yml)。
 - [x] 有 `assets/icon-180.png` 光栅图标和 [`screenshots.json`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/screenshots.json) 里的店铺截图。
-- [x] 条目在 [`market/entry.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/market/entry.yml)。
+- [x] Marketplace 条目 `market/entry.yml`。
 - [x] 已作为 [`dsh-sidepanel-web`](https://www.npmjs.com/package/dsh-sidepanel-web) 发布到 npm。
 
 ## 参与贡献

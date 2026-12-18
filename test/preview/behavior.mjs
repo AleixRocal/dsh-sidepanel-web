@@ -109,7 +109,15 @@ async function main() {
     { state: "error", extra: "&open-settings=1" },
     // The plugin's own configuration page (Plugins → dsh-sidepanel-web):
     // detect, browse the filesystem, pick the executable, save.
-    { state: "config", extra: "&config=1" }
+    { state: "config", extra: "&config=1" },
+    // DSH 0.3.0-rc.4: the body receives sessionId + useTabInfo/useSessions,
+    // never flat visible/workspacePath props. These pin the rc.4 bridge.
+    { state: "rc4-hidden-native", extra: `&visible=0&url=${encodeURIComponent("http://shop.local/checkout")}` },
+    { state: "rc4-hidden-cdp", extra: "&visible=0" },
+    { state: "rc4-hide-armed", extra: "" },
+    { state: "rc4-two-tabs", extra: "" },
+    { state: "app-lease", extra: `&visible=0&url=${encodeURIComponent("https://app.example.com/checkout")}` },
+    { state: "rc4-nav", extra: `&url=${encodeURIComponent("https://nav.example.com/a")}` }
   ];
   const results = {};
   for (const { state, extra } of states) {
@@ -129,10 +137,13 @@ async function main() {
     assert.ok(ready, `${state}: harness never became ready`);
     const out = await client.send(
       "Runtime.evaluate",
-      { expression: "JSON.stringify(window.__esc || window.__insert || window.__escNative || window.__forceNative || window.__insertNative || window.__settings || window.__config || null)", returnByValue: true },
+      { expression: "JSON.stringify(window.__rc4 || window.__esc || window.__insert || window.__escNative || window.__forceNative || window.__insertNative || window.__settings || window.__config || null)", returnByValue: true },
       sid
     );
     results[state] = JSON.parse(out.result.value);
+    const metrics = await (await fetch(`${BASE}/__last`)).json();
+    if (results[state]) results[state].metrics = metrics;
+    else results[state] = { metrics };
     if (state === "error") results.errorStateSettings = results[state];
     if (state === "config") results.configPage = results[state];
   }
@@ -183,6 +194,12 @@ async function main() {
   assert.equal(results.insert.draftFiles[0].name, "annotations.png", "insert: the attached image is not the composite");
   assert.equal(results.insert.draftFiles[0].type, "image/png", "insert: composite is not an image/png File");
   assert.ok(results.insert.draftFiles[0].size > 0, "insert: composite File is empty");
+  // DSH 0.3.0-rc.4: createDrafts(sessionId, files, uploadImages) takes a third
+  // argument; an omitted/falsy value leaves the image draft without an upload.
+  assert.ok(Array.isArray(results.insert.createDraftsCalls) && results.insert.createDraftsCalls.length === 1, "insert: expected one createDrafts call");
+  assert.equal(results.insert.createDraftsCalls[0].sessionId, "preview-session", "insert: createDrafts lost the slot sessionId");
+  assert.equal(results.insert.createDraftsCalls[0].uploadImages, true, "insert: rc.4 createDrafts must be told to upload the image (uploadImages=true)");
+  assert.ok(results.insert.metrics.statusSessions.every((id) => id === "preview-session"), "insert: status requests lost the rc.4 sessionId");
   assert.ok(results["insert-native"], "insert-native: no result");
   assert.equal(results["insert-native"].error, null, "insert-native: picking inside the iframe failed");
   assert.equal(results["insert-native"].picked, true, "insert-native: the fixture button was not picked");
@@ -200,6 +217,9 @@ async function main() {
   assert.equal(results["insert-native"].files[0].name, "annotations.png", "insert-native: the image is not the composite");
   assert.equal(results["insert-native"].files[0].type, "image/png", "insert-native: composite is not a PNG");
   assert.ok(results["insert-native"].attached.length > 0, "insert-native: no attachment reached the composer");
+  assert.ok(Array.isArray(results["insert-native"].createDraftsCalls) && results["insert-native"].createDraftsCalls.length === 1, "insert-native: expected one createDrafts call");
+  assert.equal(results["insert-native"].createDraftsCalls[0].uploadImages, true, "insert-native: rc.4 createDrafts must receive uploadImages=true");
+  assert.equal(results["insert-native"].createDraftsCalls[0].fileCount, 1, "insert-native: one composite File must be handed to createDrafts");
 
   // The native image must be captured from the proxy path the iframe shows,
   // not from a second direct render (that is what breaks redirected ports).
@@ -241,6 +261,64 @@ async function main() {
   assert.equal(cfgPage.summary, true, "config page: saving showed no confirmation");
   console.log(`  plugin config page: ${cfgPage.chips} detected, browsed ${cfgPage.browsed.length}, saved ${cfgPage.saved.chromePath}`);
   console.log(`  browser settings dialog: ${cfg.chips} detected, saved ${cfg.saved.chromePath}`);
+
+  // ---- DSH 0.3.0-rc.4 client contracts -------------------------------------
+  const hiddenNative = results["rc4-hidden-native"];
+  assert.ok(hiddenNative.root && hiddenNative.frame, "rc4-hidden-native: the hidden native carrier must stay mounted");
+  assert.equal(hiddenNative.metrics.statusCount, 0, "rc4-hidden-native: a hidden native tab polled /status");
+  assert.equal(hiddenNative.metrics.shots, 0, "rc4-hidden-native: a hidden native tab requested shots");
+  assert.deepEqual(hiddenNative.metrics.statusSessions, [], "rc4-hidden-native: a hidden native tab claimed the active session");
+
+  const hiddenCdp = results["rc4-hidden-cdp"];
+  assert.equal(hiddenCdp.before.status, 0, "rc4-hidden-cdp: hidden tab polled /status");
+  assert.equal(hiddenCdp.before.shots, 0, "rc4-hidden-cdp: hidden tab polled /shot");
+  assert.ok(hiddenCdp.after.status >= 1, "rc4-hidden-cdp: showing the tab again did not resume /status");
+  assert.ok(
+    hiddenCdp.after.sessions.length >= 1 && hiddenCdp.after.sessions.every((id) => id === "preview-session"),
+    `rc4-hidden-cdp: status requests lost the rc.4 sessionId (${JSON.stringify(hiddenCdp.after.sessions)})`
+  );
+
+  const hideArmed = results["rc4-hide-armed"];
+  assert.equal(hideArmed.before, "true", "rc4-hide-armed: annotate mode was not armed first");
+  assert.equal(hideArmed.after, "false", "rc4-hide-armed: hiding the rc.4 tab did not disarm annotation mode");
+
+  const twoTabs = results["rc4-two-tabs"];
+  assert.ok(twoTabs.rootA && twoTabs.rootB, "rc4-two-tabs: both kept-mounted tabs must render");
+  assert.ok(
+    twoTabs.metrics.statusSessions.length >= 2,
+    `rc4-two-tabs: expected the visible tab to keep polling (${JSON.stringify(twoTabs.metrics.statusSessions)})`
+  );
+  assert.ok(
+    twoTabs.metrics.statusSessions.every((id) => id === "session-a"),
+    `rc4-two-tabs: a hidden tab hijacked activeSid (${JSON.stringify(twoTabs.metrics.statusSessions)})`
+  );
+
+  const appLease = results["app-lease"];
+  assert.equal(appLease.root, true, "app-lease: the native app carrier did not mount");
+  assert.equal(appLease.keys[0], "cwd:/workspace/preview", `app-lease: rc.4 lost the workspace cwd in the lease key (${JSON.stringify(appLease.keys)})`);
+  assert.equal(appLease.metrics.statusCount, 0, "app-lease: a hidden app carrier polled /status");
+
+  const navState = results["rc4-nav"];
+  assert.deepEqual(navState.first, ["https://nav.example.com/a"], "rc4-nav: initial params.url was not navigated");
+  assert.equal(navState.sawStatusA, true, "rc4-nav: the stub status never reported the page after navigating to a");
+  assert.deepEqual(
+    navState.second,
+    ["https://nav.example.com/a", "https://nav.example.com/b"],
+    "rc4-nav: a params.url change with revision bump was not navigated"
+  );
+  assert.equal(navState.sawStatusB, true, "rc4-nav: the stub status never reported the page after navigating to b");
+  assert.equal(navState.pageUrl, "https://nav.example.com/b", "rc4-nav: the mock page did not settle on b");
+  assert.equal(navState.lastStatusPage, "https://nav.example.com/b", "rc4-nav: status did not reflect the current page b");
+  assert.deepEqual(
+    navState.third,
+    ["https://nav.example.com/a", "https://nav.example.com/b"],
+    "rc4-nav: a revision bump whose params.url is already the current page must be a no-op (current === wanted)"
+  );
+  assert.ok(
+    navState.metrics.statusSessions.length > 0 && navState.metrics.statusSessions.every((id) => id === "preview-session"),
+    `rc4-nav: status requests lost the rc.4 sessionId (${JSON.stringify(navState.metrics.statusSessions)})`
+  );
+
   console.log("behavior: ok");
   console.log("  Esc leaves annotate mode (CDP):", results.esc.before, "->", results.esc.after);
   console.log("  Esc leaves annotate mode (native iframe):", results["esc-native"].before, "->", results["esc-native"].after);
@@ -250,6 +328,13 @@ async function main() {
   console.log("  compact insertion:", JSON.stringify(annotationLine));
   console.log("  composite through proxy:", last.composite.proxyPath.split("?")[0]);
   console.log("  image attached:", results.insert.draftFiles[0], "ids:", results.insert.attached.join(","));
+  console.log("  rc.4 hidden native status requests:", hiddenNative.metrics.statusCount);
+  console.log("  rc.4 hidden->visible CDP status:", hiddenCdp.before.status, "->", hiddenCdp.after.status);
+  console.log("  rc.4 hide disarms annotation:", hideArmed.before, "->", hideArmed.after);
+  console.log("  rc.4 active-session headers:", JSON.stringify(twoTabs.metrics.statusSessions));
+  console.log("  rc.4 app lease key:", appLease.keys[0]);
+  console.log("  rc.4 navigation revisions:", JSON.stringify(navState.third));
+  console.log("  rc.4 createDrafts uploadImages:", results.insert.createDraftsCalls[0].uploadImages);
 
   client.close();
   chrome.kill("SIGTERM");

@@ -28,6 +28,11 @@ const TALL = join(HERE, "fixture-page-tall.svg");
 
 let state = "ready";
 let shotCount = 0;
+let statusCount = 0;
+let statusSessions = [];
+let navigateHistory = [];
+let statusPages = [];
+let currentPageUrl = "";
 let devicePreset = "responsive";
 let lastNavigate = "";
 let lastViewport = null;
@@ -60,6 +65,7 @@ const PAGE = {
   url: "https://shop.example.com/checkout",
   title: "Checkout · Northwind Supply"
 };
+currentPageUrl = PAGE.url;
 
 const ELEMENT = {
   tag: "BUTTON",
@@ -111,6 +117,12 @@ const server = http.createServer(async (req, res) => {
   if (p === "/__state") {
     state = u.searchParams.get("value") || "ready";
     shotCount = 0;
+    statusCount = 0;
+    statusSessions = [];
+    navigateHistory = [];
+    statusPages = [];
+    currentPageUrl = PAGE.url;
+    lastNavigate = "";
     // Each harness load starts from a clean session: device emulation is
     // session-scoped in the real host, and a leftover preset would leak from
     // one screenshot into the next.
@@ -120,6 +132,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/api/sidepanel-web/status") {
+    statusCount += 1;
+    statusSessions.push(String(req.headers["x-sidepanel-session"] || ""));
+    statusPages.push(currentPageUrl);
     const config = { pollMs: 1200, quality: 82, headless: true, ...lastSettings };
     const base = {
       wsUrl: "ws://127.0.0.1:9222/devtools/browser/preview",
@@ -140,7 +155,7 @@ const server = http.createServer(async (req, res) => {
     if (state === "blank") {
       return json(res, 200, { ...base, ok: true, page: { url: "about:blank", title: "" }, lastError: "" });
     }
-    return json(res, 200, { ...base, ok: true, page: PAGE, lastError: "" });
+    return json(res, 200, { ...base, ok: true, page: { ...PAGE, url: currentPageUrl }, lastError: "" });
   }
 
   if (p === "/api/sidepanel-web/shot") {
@@ -207,10 +222,28 @@ ${overlayScript(nonce, "http://shop.local")}</body></html>`;
   if (p === "/api/sidepanel-web/navigate" && req.method === "POST") {
     let body = "";
     for await (const chunk of req) body += chunk;
-    try { lastNavigate = JSON.parse(body || "{}").url || ""; } catch {}
-    return json(res, 200, { ok: true, page: PAGE });
+    try {
+      lastNavigate = JSON.parse(body || "{}").url || "";
+      if (lastNavigate) {
+        currentPageUrl = lastNavigate;
+        navigateHistory.push(lastNavigate);
+      }
+    } catch {}
+    return json(res, 200, { ok: true, page: { ...PAGE, url: currentPageUrl } });
   }
-  if (p === "/__last") return json(res, 200, { navigate: lastNavigate, device: deviceState(), composite: lastComposite });
+  if (p === "/__last") {
+    return json(res, 200, {
+      navigate: lastNavigate,
+      navigates: navigateHistory.slice(),
+      statusCount,
+      statusSessions: statusSessions.slice(),
+      statusPages: statusPages.slice(),
+      pageUrl: currentPageUrl,
+      shots: shotCount,
+      device: deviceState(),
+      composite: lastComposite
+    });
+  }
   if (p === "/api/sidepanel-web/device" && req.method === "POST") {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -233,10 +266,10 @@ ${overlayScript(nonce, "http://shop.local")}</body></html>`;
     return json(res, 200, { ok: true, ...parsed });
   }
   if (p === "/api/sidepanel-web/nav" && req.method === "POST") {
-    return json(res, 200, { ok: true, moved: true, url: PAGE.url });
+    return json(res, 200, { ok: true, moved: true, url: currentPageUrl });
   }
   if (p === "/api/sidepanel-web/start" && req.method === "POST") {
-    return json(res, 200, { ok: true, ...PAGE, lastError: "" });
+    return json(res, 200, { ok: true, ...PAGE, url: currentPageUrl, lastError: "" });
   }
 
   // 面板里的「浏览器设置」：GET 回候选，POST 记住 patch，面板重连后 status 会带上它。

@@ -20,7 +20,7 @@ problems and how a contribution is integrated over time are in
 | You have | Do this |
 | --- | --- |
 | A typo, a broken link, a mockup improvement | Pull request, no issue needed |
-| A reproducible bug | [Bug report](.github/ISSUE_TEMPLATE/bug_report.yml), then a PR that links it |
+| A reproducible bug | A bug report using the repository's issue template, then a PR that links it |
 | A behaviour change, a new option, carrier or setting | Proposal issue first, then a PR |
 | A new dependency | Proposal issue first, see [Dependencies](#dependencies) |
 | A security problem | [SECURITY.md](SECURITY.md); do not open an issue |
@@ -58,7 +58,8 @@ New here? Issues labelled `good first issue` are scoped to be self-contained, an
 
 ## Development setup
 
-Requirements: Node.js 22.19+, DSH 0.2.1-rc.2 with the Web profile, and a
+Requirements: Node.js 22+ (the `engines.node` floor in `package.json`), DSH
+0.2.1-rc.2 or newer below 0.4.0 (tested with 0.3.0-rc.4) with the Web profile, and a
 Chromium-based browser for the CDP carrier.
 
 ```bash
@@ -70,25 +71,44 @@ dsh plugin --profile web add link:"$PWD"
 Restart `dsh web` after host-side changes. A GUI refresh is enough for
 `lib/client.js`, which is served from the linked directory.
 
+The working copy is version **0.5.6** and is not published to npm. Install it
+from this checkout with `link:` (shown above) or from a tarball you packed
+with `npm pack` using `file:<absolute path to the .tgz>`. Do not install npm
+0.5.5 for DSH 0.3.0-rc.4: it declares `engines.dsh` `<0.3.0-0` and rc.4 refuses
+it. Once a release with the widened window is published, pin that version.
+
 The file map and the test matrix are in the README under
 [Development](README.md#development); the carriers are in
 [The two carriers](README.md#the-two-carriers), and the preview harness states in
-`test/preview/README.md`. Link those instead of describing them again in a PR.
+`test/preview/README.md`. Verification levels and the live rc.4 checklist are in
+[`docs/verification-guide.md`](docs/verification-guide.md). Link those instead
+of describing them again in a PR.
 
 ## Checks
 
 | Command | Proves | Required |
 | --- | --- | --- |
-| `npm run check` | every source file parses | every PR |
-| `npm test` | URL rules agree in host and client, and the proxy rewrites | every PR |
-| `npm run test:ui` | Esc, native Insert and composite attachments in the client | when `lib/client.js` or the overlay changes |
+| `npm run check` | every source file parses (`node --check`) | every PR |
+| `npm test` | 13 offline smoke scripts: URL rules agree in host and client, session key, `/status` cost, stream lifecycle, proxy rewriting, settings overrides, directory browse, cookie jar, human-mode simulation, native webview bridge, build fingerprint/restart notice, and the DSH 0.3.0-rc.4 host-admission contract (`test/rc4-host-smoke.mjs`). No Chromium binary is needed. | every PR |
+| `npm run verify:docs` | relative and own-repository links and anchors resolve; every cited `npm run` exists; every test script is in the verification matrix; version, `engines` and rc.4 wording agree across READMEs, `SECURITY.md`, `compatibility.json` and `package.json` | every PR |
+| `node scripts/compatibility.mjs --host 0.3.0-rc.4` (or `npm run compat` without a host) | one DSH version against the declared window and the verified-host record; exit 0 only when admitted **and** verified | release/upgrade PRs |
+| `node scripts/doctor.mjs --host-version 0.3.0-rc.4` (or `npm run doctor` for the checkout only) | the above plus manifest, Node floor and docs checks; add `--asar <path to resources/app.asar>` to read the packaged host version or `--profile-root <dir>` for a read-only profile check (dependency spec, bundle membership, resolved version) | release/upgrade PRs |
+| `npm run test:ui` | Esc, native Insert and composite attachments in the real client (preview harness); also the rc.4 visibility and draft-upload contracts | when `lib/client.js` or the overlay changes; needs Chromium and React UMD in `test/preview/vendor/` (see [`test/preview/README.md`](test/preview/README.md)) |
 | `npm run test:composite` | a real Chromium composite render with pins | when the composite path changes |
 | `npm run smoke` | the host CDP flow against a real Chromium | when `lib/cdp.js`, `lib/service.js` or `lib/launcher.js` change |
 | `npm run mockups` | regenerates `assets/banner.png` and the storefront screenshots | only together with the screenshot rules below |
 
 CI runs `npm run check` and `npm test`, plus the manifest, screenshot and
-market-entry validations. The Chromium jobs need a browser on the host, so they
-stay local; say in the PR which of them you ran and what the machine was.
+market-entry validations. Run `npm run verify:docs` locally as well; it needs no
+network. The Chromium jobs need a browser on the host, so they stay local; say
+in the PR which of them you ran and what the machine was. The complete matrix,
+including the scripts that are not in `npm test`, is in
+[`docs/verification-guide.md`](docs/verification-guide.md).
+
+On Windows, `npm run test:ui` and `npm run smoke` need `CHROME_PATH` pointing at
+the installed `chrome.exe`: the preview scripts and `test/host-smoke.mjs` do
+not auto-detect the default Windows install path. `npm run test:composite`
+detects common Windows browser paths itself.
 
 ## Screenshots and privacy
 
@@ -124,6 +144,10 @@ If you regenerate them with `npm run mockups`, keep that rule and touch
 - User-visible changes keep `README.md` and `README.ca.md` in sync, and
   `README.zh.md` when you can write it. If you cannot, say so and the maintainer
   will fill the gap before the release.
+- Documentation changes keep the guides and the code honest together: run
+  `npm run verify:docs`; a new test script belongs in the matrix of
+  [`docs/verification-guide.md`](docs/verification-guide.md), and a new
+  `npm run` command must exist in `package.json`.
 - Draft PRs are welcome early. It is cheaper to redirect a draft than a finished
   branch.
 - Keep the diff reviewable. Below roughly 400 changed lines, review is quick;
@@ -166,7 +190,7 @@ that. Concretely:
   maintainer decision, an `engines` review and a migration note in `CHANGELOG.md`.
   The default answer is no, and "no" is a design decision, not a rejection of
   your work.
-- The window in `engines.dsh` (`>=0.2.1-rc.2 <0.3.0-0`) is a compatibility
+- The window in `engines.dsh` (`>=0.2.1-rc.2 <0.4.0-0`) is a compatibility
   promise. Do not widen it to make CI pass locally; test against a version the
   window already claims.
 
@@ -213,11 +237,9 @@ rejection:
 
 ## `main` is protected
 
-`main` follows the `main protection` ruleset in
-[`.github/branch-protection.json`](.github/branch-protection.json), applied with
-[`scripts/protect-main.sh`](scripts/protect-main.sh). The ruleset is reviewed
-like code: changing the policy is a PR to that JSON file, not a click in the
-settings page.
+`main` follows the `main protection` ruleset described below. The ruleset is
+reviewed like code: changing the policy is a pull request to the repository's
+policy files, not a click in the settings page.
 
 | Rule | Effect |
 | --- | --- |

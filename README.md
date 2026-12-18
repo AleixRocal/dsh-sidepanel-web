@@ -15,7 +15,7 @@
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web"><img alt="GitHub Packages" src="https://img.shields.io/badge/GitHub%20Packages-mirror-24292f?logo=github"></a>
   <a href="https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/AleixRocal/dsh-sidepanel-web"></a>
   <img alt="DSH 0.2.1-rc.2 to 0.3" src="https://img.shields.io/badge/DSH-0.2.1--rc.2%20%E2%86%92%200.3-4f46e5">
-  <img alt="Node 22.19+" src="https://img.shields.io/badge/node-%E2%89%A522.19-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white">
   <a href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin"><img alt="Market: listed" src="https://img.shields.io/badge/market-listed-2ea44f"></a>
 </p>
 
@@ -61,6 +61,7 @@ Pick the button, field or card you are talking about, write what should change, 
 - [Security](#security)
 - [Known limitations](#known-limitations)
 - [Development](#development)
+- [Documentation & development](#documentation--development)
 - [Changelog](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md)
 - [Market](#market)
 - [Contributing](#contributing)
@@ -146,27 +147,33 @@ The panel can render a page in two ways. You normally do not need to think about
 
 ### Requirements
 
-- DSH **0.2.1-rc.2** or newer, below `0.3.0` (Web profile).
-- Node.js **22.19+**.
+- DSH **0.2.1-rc.2** or newer, below `0.4.0` (DSH 0.3.0-rc.4 included; Web profile).
+- Node.js **22+**.
 - A Chromium-based browser on the host. The plugin auto-detects Chrome/Chromium; the Playwright Chromium cache also works.
 
 ### Install
 
 ```bash
-# from npm
-dsh plugin --profile web add dsh-sidepanel-web
-
-# from GitHub
-dsh plugin --profile web add github:AleixRocal/dsh-sidepanel-web
-
-# or from a local clone, while developing
+# from a local clone (recommended while developing; this checkout is 0.5.6)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
-dsh plugin --profile web add link:/absolute/path/to/dsh-sidepanel-web
+cd dsh-sidepanel-web
+dsh plugin --profile web add link:"$PWD"
+
+# or from a tarball packed from this checkout
+npm pack
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 ```
 
 Restart `dsh web` once and refresh the GUI. The **Browser** tab appears in the right-sidebar guide.
 
-A scoped copy (`@aleixrocal/dsh-sidepanel-web`) is also published to [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); the canonical package is the npmjs one. Installing the mirror needs a token with `read:packages` and `@aleixrocal:registry=https://npm.pkg.github.com`.
+> [!IMPORTANT]
+> **0.5.6 is not published to npm.** It is the local working version that adds DSH 0.3.0-rc.4 support (the manifest window `>=0.2.1-rc.2 <0.4.0-0`). The newest npm release, 0.5.5, declares `engines.dsh` `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses it as `incompatible-version`. Until a release with the widened window is published, install from a local clone or a tarball you packed yourself. The same command works in PowerShell, where `$PWD` is the current directory. Once such a release exists, pin it explicitly:
+>
+> ```bash
+> dsh plugin --profile web add dsh-sidepanel-web@<version>
+> ```
+
+A scoped copy (`@aleixrocal/dsh-sidepanel-web`) is also published to [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); the canonical package is the npmjs one. Installing the mirror needs a token with `read:packages` and `@aleixrocal:registry=https://npm.pkg.github.com`. Published releases before 0.5.6 do not include the rc.4 host admission.
 
 ### First page
 
@@ -372,11 +379,11 @@ Screenshots are part of the deliverable, so they follow a hard rule: **no real u
 
 ## Security
 
-- Every host route calls `connection.requestRejection(req)`; the web server is loopback-bound. The one exception is the proxy route accepting the per-process render cookie below, which cannot reach any other route.
+- **Route admission follows the host's rules.** Under DSH 0.3.0-rc.4 every named host route registers `auth: "required"`, so the host admits it only with a live DSH session, before the handler runs. The proxy prefix `/api/sidepanel-web/p/` uses an `auth` selector (`proxyAuth`) that returns `anonymous` only when the request carries the current per-process render cookie, compared in constant time, and `required` otherwise. Older hosts that still expose `connection.requestRejection(req)` keep being enforced by the handler's legacy `denied()` check; rc.4 removed that method. The web server is loopback-bound.
 - The rewriting proxy only accepts **local/dev hosts** (localhost, `*.local`, private, loopback and link-local ranges). Public URLs are refused and handled by the CDP carrier, unless the origin was explicitly forced into the native view.
 - The native iframe runs sandboxed (`allow-scripts allow-forms allow-same-origin allow-popups` for local proxy pages). `allow-same-origin` is required for the proxy document to keep its cookies and APIs; it also means a proxied page shares the DSH origin. Only proxy pages you trust.
 - **Force native view is an explicit override.** It lets a public origin through the same-origin proxy; that page then shares the DSH origin (DOM, cookies, API calls). The default policy still refuses public hosts. Only force sites you trust.
-- **Screenshot renderer credential.** The plugin's Chromium has no DSH browser session, so the host sets a `sidepanel_render` cookie for the DSH origin, scoped to `/api/sidepanel-web/p/`, HttpOnly, random per process and deleted after the capture. It unlocks that proxy route only; page JS cannot read it and it is never sent to a non-DSH origin.
+- **Screenshot renderer credential.** The plugin's Chromium has no DSH browser session, so the host sets a `sidepanel_render` cookie for the DSH origin, scoped to `/api/sidepanel-web/p/`, HttpOnly, random per process (24 bytes, hex) and deleted after the capture. It unlocks that proxy prefix only — never a named route — page JS cannot read it and it is never sent to a non-DSH origin.
 - The host browser uses a dedicated profile and ignores certificate errors for local self-signed dev servers. The CDP carrier has the capabilities of the browser you point it at.
 - Annotation text and page content are treated as untrusted data by the agent.
 - Report vulnerabilities privately through [SECURITY.md](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/SECURITY.md); do not open a public issue.
@@ -409,20 +416,42 @@ lib/
   client.js       sidebar tab, carriers, overlay bridge, composer
 assets/           icon.svg, icon.png, icon-180.png, banner.png, screenshots/
 test/             smoke tests and the preview/mockup harness
-docs/             DSH Web integration research and the collaboration model (Catalan)
+docs/             architecture/operations, verification, maintenance and plugin-development guides; historical DSH integration research and the collaboration model (Catalan)
+scripts/          offline docs, compatibility and doctor checks (zero dependencies)
+skills/           contributor skill that routes into the guides
 ```
 
 ```bash
 npm run check          # node --check on every source file
-npm test               # URL rules + proxy rewrite smoke tests
-npm run test:ui        # Esc, native Insert and composite attachments (needs Chromium)
+npm test               # 13 offline smokes, incl. rc.4 host admission (no Chromium needed)
+npm run test:rc4-host  # only the DSH 0.3.0-rc.4 host-admission contract
+npm run verify:docs    # links, anchors, cited npm scripts, test matrix, versions and packaging
+npm run compat         # compatibility.json agrees with package.json
+npm run doctor         # checkout health (DSH host version not evaluated)
+node scripts/compatibility.mjs --host 0.3.0-rc.4     # declared window + verified-host record
+node scripts/doctor.mjs --host-version 0.3.0-rc.4    # adds the host evaluation
+npm run test:ui        # real client in the preview harness (needs Chromium + preview vendor files)
 npm run test:composite # real Chromium composite render with pins (needs Chromium)
-npm run smoke          # host CDP smoke test (needs Chromium)
-npm run mockups        # re-render assets/banner.png and assets/screenshots
+npm run smoke          # host CDP smoke test against Chromium (needs Chromium)
+npm run mockups        # re-render assets/banner.png and assets/screenshots (needs Chromium)
 dsh plugin --profile web add link:"$PWD"
 ```
 
 Release notes live in [`CHANGELOG.md`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md).
+
+## Documentation & development
+
+| Guide | What it covers |
+| --- | --- |
+| [Verification guide](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/verification-guide.md) | What each check proves, the full test matrix (offline, composition, Chromium), the real rc.4 runtime evidence on a temporary profile, the manual Desktop/real-profile checklist and cleanup |
+| [Maintenance workflow](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/maintenance-workflow.md) | `compatibility.json` versus the declared window, recording a verified host, release and rollback checklist, the npm 0.5.5 and pnpm 11 traps |
+| [Developing DSH plugins](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/developing-dsh-plugins.md) | Zero-build bundle shape, rc.4 host admission and client tab/composer contracts, reading the installed `app.asar` read-only, pitfalls |
+| [Architecture and operations](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/usage.md) | Host/client structure, routes, runtime state locations and overrides, troubleshooting table |
+| [Compatibility record](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/compatibility.json) | Machine-readable verified hosts (`0.3.0-rc.4`: offline + preview harness + real rc.4 CLI/server/web-shell runtime on a temporary profile; Desktop GUI/webview not exercised) and the declared window, checked by `scripts/compatibility.mjs` and `scripts/doctor.mjs` |
+| [Plugin-development skill](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/skills/dsh-sidepanel-web/SKILL.md) | Short contributor/agent route map: read-first table, invariants, pre-finish commands |
+| [Contributing](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CONTRIBUTING.md) · [Security policy](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/SECURITY.md) · [Changelog](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md) | PR rules and required checks, threat model and private reporting, release notes |
+| [Preview harness](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/test/preview/README.md) | Panel states, mock backend, behaviour test and mockup pipeline |
+| [DSH Web integration research](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/browser-integration.md) | Historical research from DSH 0.2.1-rc.2 (Catalan); current contracts live in the guides above |
 
 The preview harness renders the real `lib/client.js` with a mock backend:
 
@@ -440,7 +469,7 @@ Listed in [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh
 - [x] Repository is public and the `dsh-plugin` topic is set.
 - [x] `package.json` declares `dsh.bundle` and ships [`cordis.patch.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/cordis.patch.yml).
 - [x] Raster icon at `assets/icon-180.png` and storefront screenshots in [`screenshots.json`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/screenshots.json).
-- [x] Entry at [`market/entry.yml`](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/market/entry.yml).
+- [x] Marketplace entry `market/entry.yml`.
 - [x] Package published as [`dsh-sidepanel-web`](https://www.npmjs.com/package/dsh-sidepanel-web) on npm.
 
 ## Contributing
