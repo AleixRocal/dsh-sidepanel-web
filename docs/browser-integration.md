@@ -2,6 +2,14 @@
 
 Data: 2026-11-06 · DSH 0.2.1-rc.2 · perfil `web`
 
+> **Nota (2026-12-18): document històric.** Aquesta recerca descriu DSH
+> 0.2.1-rc.2 i no reflecteix els contractes actuals de DSH 0.3.0-rc.4
+> (admissió de rutes amb `auth`, props de la pestanya del panell dret,
+> esborranys del composer). Per a l'estat actual, vegeu
+> [`developing-dsh-plugins.md`](developing-dsh-plugins.md),
+> [`verification-guide.md`](verification-guide.md) i
+> [`maintenance-workflow.md`](maintenance-workflow.md).
+
 > **Actualització 2026-11-06 (implementat).** Les decisions d'aquest document ja
 > són al codi: la pestanya ocupa el kind `browser` (els enllaços del xat hi
 > arriben), tria portador per URL (públic → CDP, local → proxy), té presets
@@ -483,7 +491,7 @@ amb mòduls ES):
    d'atribut). Ara els `content` que comencen per `/` es reescriuen; les
    descripcions (text) no es toquen.
 
-Els vuit casos queden clavats a [test/proxy-smoke.mjs](<test/proxy-smoke.mjs>)
+Els vuit casos queden clavats a [test/proxy-smoke.mjs](<../test/proxy-smoke.mjs>)
 (`npm run test:proxy`): import map, `data-action`, `action=` de formulari,
 enllaç del proxy → camí sencer, JS en línia intacte, `src` de `<script module>`,
 `content` de `<meta>` amb URL i `proxifyUrl` per a camins arrel.

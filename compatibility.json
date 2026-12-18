@@ -1,0 +1,32 @@
+{
+  "package": "dsh-sidepanel-web",
+  "packageVersion": "0.5.6",
+  "declaredRange": ">=0.2.1-rc.2 <0.4.0-0",
+  "declaredRangeSource": "package.json#engines.dsh",
+  "matching": "DSH checks engines.dsh with prereleases participating in the range, so 0.3.0-rc.4 satisfies this window. scripts/compatibility.mjs follows the same rule.",
+  "verifiedHosts": [
+    {
+      "version": "0.3.0-rc.4",
+      "verifiedOn": "2026-12-18",
+      "scope": {
+        "offlineAndPreview": "From this checkout (Windows, Node 24.15.0): npm run check, npm test, npm run verify:docs and npm run test:ui with a local Chromium.",
+        "runtimeRc4": "Real @deepseek-ai/dsh 0.3.0-rc.4 CLI, HTTP server and web shell in headless Chrome, on a temporary DSH_HOME and throwaway web profile; independent verification.",
+        "notExercised": "The user's real desktop profile, the DSH Desktop Electron window and the dshDesktop <webview> app carrier. Desktop profile integration is tracked separately; the manual checklist in docs/verification-guide.md remains for those surfaces."
+      },
+      "evidence": [
+        "Offline contract suite (npm test, 13 scripts; includes test/rc4-host-smoke.mjs): all 28 named routes register auth 'required' and a pseudo-host reproducing rc.4 admission returns 401 before the handler; a valid per-process sidepanel_render cookie is anonymous on the proxy prefix only, while missing, empty or forged cookies and the cookie on /status stay 401; the composite route mints the cookie scoped to /api/sidepanel-web/p/; legacy hosts that still expose connection.requestRejection stay enforced.",
+        "Preview behaviour harness (npm run test:ui with a local Chromium; real lib/client.js with a mock backend and fake host): hidden tab sends 0 status polls, polling resumes when visible, hiding disarms annotation, active-session headers stay on the visible session, app lease key comes from the session cwd, both navigation revisions arrive in order, and createDrafts receives uploadImages true before the annotated image is attached.",
+        "npm run check and npm run verify:docs: source syntax, links, anchors, cited scripts, test matrix, version/engine and packaging consistency.",
+        "Real DSH 0.3.0-rc.4 CLI and server, independent verification with a temporary DSH_HOME and throwaway web profile: `dsh plugin --profile web add link:<repo>` exited 0 without incompatible-version, the bundle appeared in dsh.profile.bundles and --dump-config included dsh-sidepanel-web.",
+        "Real rc.4 HTTP server (temporary loopback listener, 127.0.0.1:59218): 28/28 exact routes returned 401 without a session; /status with a real rc.4 session cookie returned 200 JSON; an authenticated proxy request returned 200 and reached the upstream fixture; the composite route admitted only the proxy-path render cookie, with both the probe and Chrome carrying sidepanel_render reaching the fixture (delta 2 upstream hits); proxy requests without the cookie or with a forged one returned 401 with 0 upstream hits; the render-cookie value did not open /status.",
+        "Real rc.4 web shell in headless Chrome: the boot manifest included dsh-sidepanel-web/client.js; the combined client bundle returned 200 (221378 bytes) with no uncaught exceptions or console errors; the right-sidebar guide showed 'Navegador con anotaciones' and opened the 'Navegador' tab with its toolbar, making real requests to /api/sidepanel-web/{status,shot,annotations/count,tabs}.",
+        "Runtime edge cases on rc.4: with no Chrome available (autoLaunch:false) /status returned 200 ok:false, /shot 503 and /start ok:false; a build-stale check against a temporary copy moved stale from false to true with modified lib/client.js; two-session navigation and visibility behaviour were covered by the Chromium preview harness."
+      ]
+    }
+  ],
+  "notes": [
+    "Only 0.3.0-rc.4 is listed in verifiedHosts. A version inside declaredRange is admitted by DSH but is not claimed as verified here until an entry with evidence is added.",
+    "The newest npm release, 0.5.5, declares engines.dsh '<0.3.0-0' and is refused by DSH 0.3.0-rc.4 with incompatible-version. The local 0.5.6 working copy is not published.",
+    "This record separates offline/preview checks, a real rc.4 runtime run on a temporary profile, and Desktop surfaces that remain unexercised (see the scope fields). The rc.4 runtime evidence does not cover the Electron window, the dshDesktop webview carrier or the user's real desktop profile; the manual checklist in docs/verification-guide.md remains for those surfaces."
+  ]
+}

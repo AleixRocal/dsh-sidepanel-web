@@ -7,9 +7,8 @@ pràctiques (comandes, plantilles, què has d'executar abans d'obrir un pull
 request) són a [`CONTRIBUTING.md`](../CONTRIBUTING.md), en anglès com la resta de
 documents de procés.
 
-És un document viu: si canvia el model, canvia aquí i al fitxer
-[`.github/branch-protection.json`](../.github/branch-protection.json) alhora, en el
-mateix pull request.
+És un document viu: si canvia el model, canvia aquí i, alhora, la configuració
+de protecció de branques del repositori, en el mateix pull request.
 
 ## 1. Per què cal un model, en un projecte tan petit
 
@@ -20,7 +19,7 @@ sí que ha de cobrir:
 
 1. **Canvis de comportament sense disseny previ.** El plugin té dues meitats que
    es mouen juntes (host i client) i una finestra de compatibilitat amb DSH molt
-   estreta (`>=0.2.1-rc.2 <0.3.0-0`). Un canvi de carrier, del payload
+   estreta (`>=0.2.1-rc.2 <0.4.0-0`). Un canvi de carrier, del payload
    d'anotacions o de l'esquema de configuració que arribi com un PR de 600 línies
    és car de revisar i més car de desfer.
 2. **Dependència d'una sola persona.** Si el mantenidor desapareix, el codi és MIT
@@ -267,10 +266,10 @@ Els conflictes no són excepcions: són el cas normal quan hi ha més d'un PR ob
 
 ## 8. Protecció de `main`
 
-`main` està protegit pel ruleset `main protection` de
-[`.github/branch-protection.json`](../.github/branch-protection.json), aplicat amb
-[`scripts/protect-main.sh`](../scripts/protect-main.sh). El fitxer és la font de
-veritat: canviar la política vol dir un PR sobre el JSON, no un clic a Settings.
+`main` està protegit pel ruleset `main protection` del repositori, amb la
+política que descriu aquesta secció. La política es revisa com el codi:
+canviar-la vol dir un PR sobre aquest document i la configuració del
+repositori, no un clic a Settings.
 
 | Regla | Efecte |
 | --- | --- |

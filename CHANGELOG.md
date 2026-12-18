@@ -4,6 +4,30 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Verification and contributor guides.** `docs/verification-guide.md` (verification levels, complete test matrix, real rc.4 runtime evidence and the manual Desktop/real-profile checklist), `docs/maintenance-workflow.md` (compatibility record, release/rollback checklist, npm 0.5.5 and pnpm 11 traps), `docs/developing-dsh-plugins.md` (rc.4 host/client contracts, reading the installed `app.asar`, pitfalls) and `docs/usage.md` (architecture, runtime state, troubleshooting), linked from the README's new **Documentation & development** table.
+- **Executable offline checks.** `scripts/verify-docs.mjs` (`npm run verify:docs`: links, anchors, cited npm scripts, test matrix coverage, version/engine and packaging consistency), `scripts/compatibility.mjs` (`npm run compat`: `compatibility.json` against `package.json`, optional `--host`) and `scripts/doctor.mjs` (`npm run doctor`: read-only checkout, host and profile health; optional `--host-version`, `--asar`, `--profile-root`). All three are zero-dependency and never write to a profile or use the network.
+- **Compatibility record and contributor skill.** `compatibility.json` lists only verified DSH hosts with evidence and an explicit scope: `0.3.0-rc.4` is backed by the offline contracts, the Chromium preview harness, and independent real-runtime verification with the rc.4 CLI, HTTP server and web shell in headless Chrome on a temporary `DSH_HOME`/profile. `skills/dsh-sidepanel-web/SKILL.md` is a short route map for contributors and coding agents.
+
+### Fixed
+
+- **Compatible with DSH 0.3.0-rc.4 (the current host).** `engines.dsh` now allows `<0.4.0-0` instead of `<0.3.0-0`, which excluded the whole 0.3.0 release line including the host's own `0.3.0-rc.4`.
+- **DSH 0.3.0-rc.4 host admission.** rc.4 admits a request before the route handler runs: a route without `auth` is `required`, and `connection.requestRejection` is gone. Every named route now registers `auth: "required"`, and the proxy prefix uses an auth selector that returns `anonymous` only for a valid per-process `sidepanel_render` cookie and `required` otherwise. The composite renderer's probe and screenshot of a proxied page therefore reach the proxy handler again under rc.4, while ordinary routes, a missing or forged render cookie, and the render cookie on any non-proxy route stay rejected. Hosts that still expose `requestRejection` keep the legacy in-handler check.
+- **DSH 0.3.0-rc.4 right-sidebar tab bridge.** The tab body receives `sessionId` and `useTabInfo`; flat `visible`, `workspacePath`, `workspace` and `tab` props are no longer sent. `BrowserTab` now derives `visible` from `useTabInfo().tab.visible` (still honoring the flat prop on older hosts) and passes it to `PanelTab`, `IframePanel`, `AppNativePanel` and `BuildBanner`. Hidden kept-mounted tabs no longer poll `/status` or screenshots, no longer overwrite the active session id used for host requests, and an armed annotation disarms when its tab becomes hidden. The desktop lease still keys on the workspace cwd: when `workspacePath` is absent it is read from the session via the framework `useSessions` hook.
+- **A new `params.url` navigation reaches the carrier in the same render.** When `useTabInfo().tab.navigation` reports a new URL with a bumped revision, the panel no longer hands the carrier one stale `initialUrl` while its own hook already has the new target; that stale render could queue an older navigation that overwrote the new one (the A→B open lost B). The carrier is now seeded from the live params in that render, so the new navigation is not lost. A revision bump whose URL is already the current page is a no-op (`current === wanted`), not another navigation.
+- **DSH 0.3.0-rc.4 composer drafts.** `conversation.createDrafts(sessionId, files, uploadImages)` requires `uploadImages` as its third argument; `DraftWriter` now passes `true` so an annotation image is staged with an upload like the host composer's own attachments instead of remaining an un-uploaded image draft.
+- **Dead settings-section registration removed.** rc.4 no longer ships `installSettingsSection` / `settingsNamespace`; the guarded block that used them was unreachable. The plugin's own configuration page (`plugins.row.config` / `plugins.bundle.config`) and its overrides file remain unchanged.
+- **Local checkout is installable again.** Restored the `assets/` directory (icon, banner, screenshots) and the `LICENSE`, `SECURITY.md` and `CODE_OF_CONDUCT.md` files declared by the package manifest but missing from the workspace checkout.
+
+### Changed
+
+- **Repository artwork refreshed from the current client.** `assets/banner.png` and the four `assets/screenshots/*.png` mockups were regenerated with `npm run mockups` against the rc.4 client and preview harness. They remain fictional Northwind Supply / `example.com` mockups with no real account, customer or GUI capture.
+- **Local build reports `0.5.6` (not published to npm).** It distinguishes the rc.4-repaired local bundle from the published 0.5.5 and the previous workspace copy; `engines.dsh` stays `>=0.2.1-rc.2 <0.4.0-0`.
+- **Docs and packaging follow the rc.4 reality.** `package.json#files` now ships `docs/`, `skills/`, `scripts/` and `compatibility.json`; READMEs, CONTRIBUTING and SECURITY state the real rc.4 route admission, the 13-script offline suite, the Node 22+ floor, local-install instructions (0.5.6 unpublished, npm 0.5.5 refused by rc.4) and the historical status of `docs/browser-integration.md`. The rc.4 record explicitly separates offline/preview checks, real-runtime evidence on a temporary profile, and the Desktop Electron window, `dshDesktop` webview and real desktop profile that remain unexercised.
+
 ## [0.5.4] - 2026-12-10
 
 ### Added
@@ -37,7 +61,12 @@ All notable changes to this project. The format follows
   and logins failed). `/status` now reports `build.stale` with the changed paths, and the
   Browser tab shows a notice asking for a DSH restart. Detection stats every file and only
   hashes the ones whose size or mtime moved.
-- **Catalan UI.** `ca` joins `en` and `es`, with all 176 keys translated.
+- **The restart notice names both builds and copies the restart command.** `/status` also reports
+  `build.diskVersion`; the notice now reads "loaded X · disk Y" and offers the `dsh web` command as a
+  copy button, so the gap is named before the restart.
+- **A rejected custom UA is announced.** A UA that is not a Chrome UA is ignored on purpose; the
+  browser settings dialog now says so, in EN/ES/CA, instead of silently keeping the real Chrome version.
+- **Catalan UI.** `ca` joins `en` and `es`, with all 172 keys translated.
 
 ## [0.5.2] - 2026-12-03
 

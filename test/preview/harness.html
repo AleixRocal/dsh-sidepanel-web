@@ -33,6 +33,7 @@
 (async function () {
   const q = new URLSearchParams(location.search);
   const state = q.get("state") || "ready";
+  const initialVisible = q.get("visible") !== "0";
   const w = Number(q.get("w") || 360);
   const h = Number(q.get("h") || 780);
   // Annotation text used by ?state=picked / typing / insert. Screenshots pass
@@ -65,6 +66,23 @@
     document.getElementById("strip").style.display = "none";
     side.style.borderLeft = "0";
     document.body.style.background = "transparent";
+  }
+
+  // app-lease: a fake DSH Desktop bridge. Only acquire() is observed; a plain
+  // browser never fires dom-ready on the <webview>, which is fine here.
+  if (state === "app-lease") {
+    window.__acquired = [];
+    window.dshDesktop = {
+      protocolVersion: 1,
+      browser: {
+        acquire(key) {
+          window.__acquired.push(key);
+          return Promise.resolve({ lease: "preview-lease", partition: "persist:preview" });
+        },
+        release() { return Promise.resolve(); },
+        onOpenRequested() { return () => {}; }
+      }
+    };
   }
 
   await fetch("/__state?value=" + encodeURIComponent(state));
@@ -130,7 +148,12 @@
       // attachment path can be exercised end-to-end: createDrafts records the
       // File objects and returns draft ids for addAttachments.
       const conversation = {
-        createDrafts(sessionId, files) {
+        createDrafts(sessionId, files, uploadImages) {
+          (window.__createDraftsCalls = window.__createDraftsCalls || []).push({
+            sessionId,
+            uploadImages: uploadImages === undefined ? null : uploadImages,
+            fileCount: files.length
+          });
           window.__draftFiles = files.map((f) => ({ name: f.name, type: f.type, size: f.size }));
           return files.map((file, i) => ({ id: "fake-draft-" + i, kind: "image", file }));
         }
@@ -144,23 +167,68 @@
   if (!tabDef) throw new Error("没有注册 tab type");
   if (!bodyComp) throw new Error("没有注册 tab body");
 
-  const useTabInfo = () => ({
-    sidebar: { expanded: true, fullscreen: false },
-    panel: { id: "pane" },
-    tab: {
-      id: "preview-tab",
-      kind: tabDef.kind,
-      visible: true,
-      fullscreen: false,
-      navigation: {
-        address: "preview",
-        params: requestedUrl ? { url: requestedUrl } : {},
-        revision: requestedUrl ? 1 : 0
-      },
-      signal: new AbortController().signal,
-      actions: { openTab() {}, bindCommands() {} }
+  const sessionsSnapshot = {
+    byId: {
+      "preview-session": { cwd: "/workspace/preview" },
+      "session-a": { cwd: "/workspace/a" },
+      "session-b": { cwd: "/workspace/b" }
     }
-  });
+  };
+  // rc.4: session-scope slots deliver sessionId plus the framework hooks
+  // (useSessions, useInput, inputActions) and the entry's injected useTabInfo.
+  // Flat props such as visible / workspacePath / workspace / tab are gone.
+  const useSessions = (selector) => selector(sessionsSnapshot);
+
+  const createTabInfo = (options = {}) => {
+    const startUrl = options.url || "";
+    let snap = {
+      visible: options.visible !== false,
+      params: startUrl ? { url: startUrl } : {},
+      revision: startUrl ? 1 : 0
+    };
+    const listeners = new Set();
+    const set = (patch) => {
+      snap = { ...snap, ...patch };
+      for (const listener of [...listeners]) listener();
+    };
+    const useTabInfo = () => {
+      const current = React.useSyncExternalStore(
+        (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+        () => snap
+      );
+      return {
+        sidebar: { expanded: true, fullscreen: false },
+        panel: { id: "pane", isFloating: false },
+        tab: {
+          id: "preview-tab",
+          kind: tabDef.kind,
+          visible: current.visible,
+          fullscreen: false,
+          navigation: {
+            address: "preview",
+            params: current.params,
+            revision: current.revision
+          },
+          signal: new AbortController().signal,
+          actions: { openTab() {}, bindCommands() {} }
+        }
+      };
+    };
+    return {
+      useTabInfo,
+      setVisible(value) { set({ visible: !!value }); },
+      navigate(url) {
+        set({
+          params: typeof url === "string" ? (url ? { url } : {}) : snap.params,
+          revision: snap.revision + 1
+        });
+      }
+    };
+  };
+
+  const mainTab = createTabInfo({ visible: initialVisible, url: requestedUrl });
+  window.__setTabVisible = mainTab.setVisible;
+  window.__navigateTab = mainTab.navigate;
 
   // ?config=1: the plugin's own configuration page (Plugins → dsh-sidepanel-web),
   // registered through plugins.row.config / plugins.bundle.config.
@@ -170,9 +238,28 @@
     ReactDOM.createRoot(mount).render(
       React.createElement(configComp, { view: "page" })
     );
+  } else if (state === "rc4-two-tabs") {
+    const tabA = createTabInfo({ visible: true });
+    const tabB = createTabInfo({ visible: false });
+    window.__setTabVisible = tabA.setVisible;
+    window.__navigateTab = tabA.navigate;
+    ReactDOM.createRoot(mount).render(
+      React.createElement(bodyComp, { sessionId: "session-a", useTabInfo: tabA.useTabInfo, useSessions })
+    );
+    // Mount the hidden tab after the visible one has polled once, so the
+    // active-session assertion catches a hidden tab hijacking the next request.
+    setTimeout(() => {
+      const second = document.createElement("div");
+      second.id = "mount-b";
+      second.style.display = "none";
+      document.body.appendChild(second);
+      ReactDOM.createRoot(second).render(
+        React.createElement(bodyComp, { sessionId: "session-b", useTabInfo: tabB.useTabInfo, useSessions })
+      );
+    }, 500);
   } else {
     ReactDOM.createRoot(mount).render(
-      React.createElement(bodyComp, { visible: true, useTabInfo })
+      React.createElement(bodyComp, { sessionId: "preview-session", useTabInfo: mainTab.useTabInfo, useSessions })
     );
   }
 
@@ -185,6 +272,13 @@
       await sleep(60);
     }
     return null;
+  };
+  const serverSnapshot = async () => {
+    try {
+      return await (await fetch("/__last")).json();
+    } catch {
+      return null;
+    }
   };
 
 
@@ -262,7 +356,8 @@
       error: window.__insertNativeError || null,
       draft: window.__draft,
       files: window.__draftFiles || [],
-      attached: window.__attached || []
+      attached: window.__attached || [],
+      createDraftsCalls: window.__createDraftsCalls || []
     };
   }
 
@@ -309,7 +404,8 @@
       toast: (document.querySelector(".ab-toast") || {}).textContent || null,
       count: (document.querySelector(".ab-count") || {}).textContent || null,
       attached: window.__attached || [],
-      draftFiles: window.__draftFiles || []
+      draftFiles: window.__draftFiles || [],
+      createDraftsCalls: window.__createDraftsCalls || []
     };
   }
 
@@ -510,6 +606,134 @@
       result.error = String(e);
     }
     window.__config = result;
+  }
+
+  /* -------------------- DSH 0.3.0-rc.4 contract regressions -------------------- */
+  // Every state below mounts BrowserTab with rc.4-shaped props only
+  // (sessionId + useTabInfo + useSessions); visibility lives on tab.visible.
+
+  if (state === "rc4-hidden-native") {
+    // A hidden native (iframe) tab keeps its content mounted but must not poll
+    // /status through its BuildBanner, and must not claim the active session.
+    await waitFor(".ab2-root");
+    await sleep(800);
+    const metrics = await serverSnapshot();
+    window.__rc4 = {
+      root: !!document.querySelector(".ab2-root"),
+      frame: !!document.querySelector("iframe.ab2-frame"),
+      statusCount: metrics ? metrics.statusCount : null,
+      shots: metrics ? metrics.shots : null,
+      statusSessions: metrics ? metrics.statusSessions : []
+    };
+  }
+
+  if (state === "rc4-hidden-cdp") {
+    // Hidden CDP tab: no status/shot work; showing it again resumes at once.
+    await waitFor(".ab-root");
+    await sleep(800);
+    const before = await serverSnapshot();
+    window.__setTabVisible(true);
+    await sleep(1000);
+    const after = await serverSnapshot();
+    window.__rc4 = {
+      root: !!document.querySelector(".ab-root"),
+      before: { status: before.statusCount, shots: before.shots, sessions: before.statusSessions },
+      after: { status: after.statusCount, shots: after.shots, sessions: after.statusSessions }
+    };
+  }
+
+  if (state === "rc4-hide-armed") {
+    // An armed annotation on a tab that becomes hidden must disarm (so its
+    // freeze cleanup runs) even though rc.4 sends no flat `visible` prop.
+    await waitFor(".ab-toggle:not([disabled])");
+    const beforeEl = document.querySelector(".ab-toggle");
+    if (beforeEl) {
+      beforeEl.click();
+      await sleep(250);
+    }
+    const before = beforeEl ? beforeEl.getAttribute("aria-pressed") : null;
+    window.__setTabVisible(false);
+    await sleep(600);
+    const afterEl = document.querySelector(".ab-toggle");
+    window.__rc4 = {
+      before,
+      after: afterEl ? afterEl.getAttribute("aria-pressed") : null
+    };
+  }
+
+  if (state === "rc4-two-tabs") {
+    // Visible tab A polls; hidden tab B mounts later. B must never overwrite
+    // the active session id that pfetch sends with A's next request.
+    await waitFor(".ab-root");
+    await sleep(4500);
+    window.__rc4 = {
+      rootA: !!document.querySelector(".ab-root"),
+      rootB: !!document.querySelector("#mount-b .ab-root")
+    };
+  }
+
+  if (state === "app-lease") {
+    // rc.4 dropped the flat workspacePath prop; the desktop lease key must
+    // still come from the session cwd via useSessions, and the hidden tab's
+    // BuildBanner must not poll /status.
+    await waitFor(".ab2-root");
+    await sleep(800);
+    const metrics = await serverSnapshot();
+    window.__rc4 = {
+      root: !!document.querySelector(".ab2-root"),
+      keys: (window.__acquired || []).slice(),
+      statusCount: metrics ? metrics.statusCount : null,
+      shots: metrics ? metrics.shots : null,
+      statusSessions: metrics ? metrics.statusSessions : []
+    };
+  }
+
+  if (state === "rc4-nav") {
+    // Navigation arrives as tab.navigation.params.url + a revision that bumps
+    // on every open. The preview status now reports the page the mock has
+    // actually navigated to, as the real host does; a same-URL revision bump
+    // while that page is already current must not navigate again.
+    const waitNav = async (predicate) => {
+      for (let i = 0; i < 80; i += 1) {
+        const metrics = await serverSnapshot();
+        const list = (metrics && metrics.navigates) || [];
+        if (predicate(list)) return list.slice();
+        await sleep(100);
+      }
+      const metrics = await serverSnapshot();
+      return ((metrics && metrics.navigates) || []).slice();
+    };
+    const waitStatusPage = async (url) => {
+      for (let i = 0; i < 80; i += 1) {
+        const metrics = await serverSnapshot();
+        const pages = (metrics && metrics.statusPages) || [];
+        if (pages.length && pages[pages.length - 1] === url) return true;
+        await sleep(50);
+      }
+      return false;
+    };
+    await waitFor(".ab-root");
+    const first = await waitNav((list) => list.includes("https://nav.example.com/a"));
+    const sawStatusA = await waitStatusPage("https://nav.example.com/a");
+    window.__navigateTab("https://nav.example.com/b");
+    const second = await waitNav((list) => list.includes("https://nav.example.com/b"));
+    const sawStatusB = await waitStatusPage("https://nav.example.com/b");
+    // Same params.url with a bumped revision, once the page already shows B.
+    window.__navigateTab("https://nav.example.com/b");
+    await sleep(700);
+    const finalMetrics = await serverSnapshot();
+    window.__rc4 = {
+      first,
+      second,
+      third: (finalMetrics && finalMetrics.navigates) || [],
+      sawStatusA,
+      sawStatusB,
+      pageUrl: finalMetrics ? finalMetrics.pageUrl : null,
+      lastStatusPage: finalMetrics && finalMetrics.statusPages && finalMetrics.statusPages.length
+        ? finalMetrics.statusPages[finalMetrics.statusPages.length - 1]
+        : null,
+      statusSessions: finalMetrics ? finalMetrics.statusSessions : []
+    };
   }
 
   await sleep(300);
