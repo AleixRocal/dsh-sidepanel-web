@@ -113,7 +113,7 @@ node scripts/doctor.mjs --host-version 0.3.0-rc.4 --profile-root "<profile dir>"
 
 | Symptom | Likely cause | Where to look / what to run |
 | --- | --- | --- |
-| Install refused with `incompatible-version` | `engines.dsh` of the resolved package rejects the running DSH | `node scripts/compatibility.mjs --host <version>`; npm 0.5.5 declares `<0.3.0-0` and fails on 0.3.0-rc.4. Install this checkout with `link:` or a `file:` tarball. Do not widen ranges to force it. |
+| Install refused with `incompatible-version` | `engines.dsh` of the resolved package rejects the running DSH | `node scripts/compatibility.mjs --host <version>`; pin `dsh-sidepanel-web@0.5.6` for DSH 0.3.0-rc.4. Older releases, including 0.5.5, declare `<0.3.0-0` and fail on rc.4. Do not widen ranges to force it. |
 | Browser tab missing or panel never appears | Bundle not installed, disabled, not in `dsh.profile.bundles`, or profile resolves a stale copy | `doctor --profile-root`; read DSH launcher output for `skipping profile bundle` / `disabling profile plugin`; restart DSH; check the GUI console for a module load error. |
 | Local page is blank in the native view; Network shows 401 on `/api/sidepanel-web/p/…` | A normal authenticated request should pass `auth: "required"`; the renderer path needs the `sidepanel_render` cookie selector | Confirm the device is DSH 0.3.0-rc.4 and the host code has the rc.4 `auth` wiring (`npm run test:rc4-host`). Do not work around it by making the prefix anonymous. |
 | Public page blank, or local page with HMR misbehaves, in native view | WebSocket/HMR is not proxied; public pages run through CDP unless forced | Use **Remote view (CDP)**; see [Known limitations](../README.md#known-limitations). Force native only for origins you trust. |

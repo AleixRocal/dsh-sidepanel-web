@@ -71,11 +71,13 @@ dsh plugin --profile web add link:"$PWD"
 Restart `dsh web` after host-side changes. A GUI refresh is enough for
 `lib/client.js`, which is served from the linked directory.
 
-The working copy is version **0.5.6** and is not published to npm. Install it
-from this checkout with `link:` (shown above) or from a tarball you packed
-with `npm pack` using `file:<absolute path to the .tgz>`. Do not install npm
-0.5.5 for DSH 0.3.0-rc.4: it declares `engines.dsh` `<0.3.0-0` and rc.4 refuses
-it. Once a release with the widened window is published, pin that version.
+The published package is version **0.5.6**. Install it pinned with
+`dsh plugin --profile web add dsh-sidepanel-web@0.5.6`. Older releases,
+including npm 0.5.5, declare `engines.dsh` `<0.3.0-0` and are refused by DSH
+0.3.0-rc.4; pin `0.5.6` explicitly while a mirror or cache may still serve
+older metadata. For local development, use `link:` (shown above) or pack this
+checkout with `npm pack` and install the tarball using
+`file:<absolute path to the .tgz>`.
 
 The file map and the test matrix are in the README under
 [Development](README.md#development); the carriers are in

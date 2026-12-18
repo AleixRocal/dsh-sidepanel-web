@@ -156,7 +156,10 @@
 ### 安装
 
 ```bash
-# 从本地克隆安装（开发时推荐；本检出为 0.5.6）
+# npm 官方包（0.5.6 是首个支持 DSH 0.3.0-rc.4 的发布版本）
+dsh plugin --profile web add dsh-sidepanel-web@0.5.6
+
+# 从本地克隆安装（开发用；本检出也是 0.5.6）
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
@@ -169,11 +172,7 @@ dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 重启一次 `dsh web` 并刷新 GUI。右侧边栏的引导里会出现 **浏览器** 标签页。
 
 > [!IMPORTANT]
-> **0.5.6 尚未发布到 npm。** 它是加入 DSH 0.3.0-rc.4 支持的本地工作版本（manifest 窗口为 `>=0.2.1-rc.2 <0.4.0-0`）。npm 上最新的 0.5.5 声明 `engines.dsh` 为 `<0.3.0-0`，因此 DSH 0.3.0-rc.4 会以 `incompatible-version` 拒绝它。在带扩展窗口的版本发布之前，请从本地克隆或自行打包的 tarball 安装。同样的命令也适用于 PowerShell，其中 `$PWD` 是当前目录。等这样的版本发布后，请显式固定版本：
->
-> ```bash
-> dsh plugin --profile web add dsh-sidepanel-web@<version>
-> ```
+> **在 DSH 0.3.0-rc.4 上请使用 `dsh-sidepanel-web@0.5.6`。** 0.5.6 是首个加入 DSH 0.3.0-rc.4 支持并声明 `engines.dsh` 为 `>=0.2.1-rc.2 <0.4.0-0` 的 npm 发布版本。包括 0.5.5 在内的旧版本声明 `<0.3.0-0`，因此 DSH 0.3.0-rc.4 会以 `incompatible-version` 拒绝它们。请显式固定 `0.5.6`，尤其是在镜像源或本地缓存仍可能返回旧的 `latest` 元数据时。同样的命令也适用于 PowerShell，其中 `$PWD` 是当前目录。
 
 带 scope 的副本（`@aleixrocal/dsh-sidepanel-web`）也发布在 [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web)；规范包仍然是 npmjs 上的那个。安装镜像需要带 `read:packages` 的 token 和 `@aleixrocal:registry=https://npm.pkg.github.com`。0.5.6 之前已发布的版本不包含 rc.4 的宿主路由准入。
 

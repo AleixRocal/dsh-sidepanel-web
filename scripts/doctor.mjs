@@ -330,7 +330,7 @@ function runChecks(root, options) {
               "profile",
               `installed copy ${installedVersion} admits host ${hostVersion}`,
               admits ? "ok" : "fail",
-              admits ? "" : error || `its engines.dsh ${installedRange} refuses ${hostVersion}; reinstall this checkout (link: or file:) instead of relying on npm 0.5.5`,
+              admits ? "" : error || `its engines.dsh ${installedRange} refuses ${hostVersion}; install dsh-sidepanel-web@0.5.6 (or link:/file: this checkout) instead of relying on an older resolved copy`,
             );
           }
         }

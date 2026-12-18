@@ -26,7 +26,7 @@
   ],
   "notes": [
     "Only 0.3.0-rc.4 is listed in verifiedHosts. A version inside declaredRange is admitted by DSH but is not claimed as verified here until an entry with evidence is added.",
-    "The newest npm release, 0.5.5, declares engines.dsh '<0.3.0-0' and is refused by DSH 0.3.0-rc.4 with incompatible-version. The local 0.5.6 working copy is not published.",
+    "Release 0.5.6 is the first npm release with this widened window and DSH 0.3.0-rc.4 support. Older releases, including 0.5.5, declare engines.dsh '<0.3.0-0' and are refused by DSH 0.3.0-rc.4 with incompatible-version.",
     "This record separates offline/preview checks, a real rc.4 runtime run on a temporary profile, and Desktop surfaces that remain unexercised (see the scope fields). The rc.4 runtime evidence does not cover the Electron window, the dshDesktop webview carrier or the user's real desktop profile; the manual checklist in docs/verification-guide.md remains for those surfaces."
   ]
 }
