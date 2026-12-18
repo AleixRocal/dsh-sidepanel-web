@@ -201,17 +201,25 @@ surfaces, after an upgrade, before a release, or whenever a report says the
 tab does not load. Do not hand-edit a daily profile or use real
 customer/session data.
 
-1. **Install only this checkout.** The working version is 0.5.6 and is not
-   published; npm 0.5.5 declares `engines.dsh` `<0.3.0-0` and rc.4 refuses it.
+1. **Install 0.5.6.** For a published build, pin the compatible version: older
+   releases, including npm 0.5.5, declare `engines.dsh` `<0.3.0-0` and rc.4
+   refuses them.
+
+   ```bash
+   dsh plugin --profile <name> add dsh-sidepanel-web@0.5.6
+   ```
+
+   To exercise uncommitted local edits instead, link the checkout from its
+   root:
 
    ```bash
    dsh plugin --profile <name> add link:"$PWD"
    ```
 
-   Run it from the checkout root. For a throwaway profile, keep the same
-   `--profile <name>` in the launch command; if your installation only has the
-   standard profiles, use `web` and do not edit its files by hand. A profile
-   lives under `~/.dsh/profiles/<name>`.
+   For a throwaway profile, keep the same `--profile <name>` in the launch
+   command; if your installation only has the standard profiles, use `web`
+   and do not edit its files by hand. A profile lives under
+   `~/.dsh/profiles/<name>`.
 
 2. **Start DSH on a loopback port you control.** On rc.4 the documented Web
    start command is `dsh --profile web`; `--no-open` skips opening a browser,

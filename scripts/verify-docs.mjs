@@ -454,13 +454,31 @@ export function verifyDocs(root = REPO_ROOT) {
   add("docs", "README security sections describe rc.4 route admission, not the legacy requestRejection-only model", drift.length === 0, drift.join("; "));
 
   const install = [];
-  if (!/not published to npm/i.test(en) || !en.includes("0.5.5") || !en.includes("incompatible-version") || !en.includes("link:") || !en.includes("file:")) {
-    install.push("README.md install section must say 0.5.6 is not published, warn about npm 0.5.5 and show link:/file: installs");
+  if (!en.includes("dsh-sidepanel-web@0.5.6") || !en.includes("0.5.5") || !en.includes("incompatible-version") || !en.includes("link:") || !en.includes("file:")) {
+    install.push("README.md install section must pin the published dsh-sidepanel-web@0.5.6, warn about older 0.5.5 and show local link:/file: options");
   }
   for (const [name, text] of [["README.ca.md", ca], ["README.zh.md", zh]]) {
-    if (!text.includes("0.5.5") || !text.includes("link:") || !text.includes("file:")) install.push(`${name} install section lacks the 0.5.5 warning or link:/file: installs`);
+    if (!text.includes("dsh-sidepanel-web@0.5.6") || !text.includes("0.5.5") || !text.includes("incompatible-version") || !text.includes("link:") || !text.includes("file:")) {
+      install.push(`${name} install section lacks the pinned dsh-sidepanel-web@0.5.6, the older-0.5.5 warning or local link:/file: options`);
+    }
   }
-  add("docs", "install instructions are honest about the unpublished 0.5.6 and npm 0.5.5", install.length === 0, install.join("; "));
+  add("docs", "install instructions pin published 0.5.6 and warn that older npm 0.5.5 is refused", install.length === 0, install.join("; "));
+
+  const releaseDrift = [];
+  const releaseDocs = [
+    ["README.md", en], ["README.ca.md", ca], ["README.zh.md", zh],
+    ["SECURITY.md", readText(join(root, "SECURITY.md"))],
+    ["CONTRIBUTING.md", contributing],
+    ["docs/maintenance-workflow.md", readText(join(root, "docs", "maintenance-workflow.md"))],
+    ["docs/verification-guide.md", readText(join(root, "docs", "verification-guide.md"))],
+    ["compatibility.json", readText(join(root, "compatibility.json"))],
+  ];
+  for (const [name, text] of releaseDocs) {
+    if (/0\.5\.6[^\n]{0,80}(?:not (?:yet )?published|not yet on npm|尚未发布|no està publicada)|working copy, not yet on npm|local 0\.5\.6 working copy is not published/i.test(text)) {
+      releaseDrift.push(name);
+    }
+  }
+  add("docs", "published-release wording is current for 0.5.6 (no stale 'not published' claims)", releaseDrift.length === 0, releaseDrift.join(", "));
 
   /* ----------------------------------------------- packaging and skill */
   const files = Array.isArray(pkg.files) ? pkg.files : [];

@@ -2,19 +2,17 @@
 
 ## Supported versions
 
-This checkout is **0.5.6**, a local working copy that is not yet published to npm.
-It is the line that targets DSH 0.3.0-rc.4 and declares the DSH window
-`>=0.2.1-rc.2 <0.4.0-0`.
+**0.5.6** is the current release published to npm. It adds support for DSH
+0.3.0-rc.4 and declares the DSH window `>=0.2.1-rc.2 <0.4.0-0`.
 
 | Version | DSH hosts | Security fixes |
 | --- | --- | --- |
-| 0.5.6 (working copy, not yet on npm) | 0.2.1-rc.2 or newer, below 0.4.0; verified against 0.3.0-rc.4 | yes (current line) |
-| 0.5.5 (published on npm) | declares `engines.dsh` `<0.3.0-0`; refused by DSH 0.3.x with `incompatible-version` | no |
-| other versions | not assessed in this round | no |
+| 0.5.6 (current release) | 0.2.1-rc.2 or newer, below 0.4.0; verified against 0.3.0-rc.4 | yes (current line) |
+| 0.5.5 and earlier (published releases) | 0.5.5 declares `engines.dsh` `<0.3.0-0`; refused by DSH 0.3.x with `incompatible-version` | no |
 
 Report the affected plugin version and the DSH host version you ran. Only the
-current line receives fixes; 0.5.6 becomes the supported published line if and
-when the maintainer publishes it.
+current line receives fixes; 0.5.6 is the supported published line and 0.5.5
+is superseded.
 
 ## Reporting a vulnerability
 

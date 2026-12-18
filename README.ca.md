@@ -156,7 +156,10 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 ### Instal·lació
 
 ```bash
-# des d'un clon local (recomanat mentre desenvolupes; aquest checkout és la 0.5.6)
+# paquet canònic npm (la 0.5.6 és la primera versió amb suport a DSH 0.3.0-rc.4)
+dsh plugin --profile web add dsh-sidepanel-web@0.5.6
+
+# des d'un clon local (per desenvolupar; aquest checkout també és la 0.5.6)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
@@ -169,11 +172,7 @@ dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 Reinicia `dsh web` una vegada i refresca la GUI. La pestanya **Navegador** apareix a la guia del panell dret.
 
 > [!IMPORTANT]
-> **La 0.5.6 no està publicada a npm.** És la versió local que afegeix el suport a DSH 0.3.0-rc.4 (finestra del manifest `>=0.2.1-rc.2 <0.4.0-0`). L'última versió publicada a npm, la 0.5.5, declara `engines.dsh` `<0.3.0-0`, de manera que DSH 0.3.0-rc.4 la rebutja com a `incompatible-version`. Fins que es publiqui una versió amb la finestra ampliada, instal·la des d'un clon local o d'un tarball que hagis empaquetat tu. Les mateixes ordres valen a PowerShell, on `$PWD` és el directori actual. Quan existeixi aquesta versió, fixa-la explícitament:
->
-> ```bash
-> dsh plugin --profile web add dsh-sidepanel-web@<version>
-> ```
+> **Fes servir `dsh-sidepanel-web@0.5.6` amb DSH 0.3.0-rc.4.** La 0.5.6 és la primera versió publicada a npm que afegeix suport a DSH 0.3.0-rc.4 i declara `engines.dsh` `>=0.2.1-rc.2 <0.4.0-0`. Les versions anteriors, inclosa la 0.5.5, declaren `<0.3.0-0`, de manera que DSH 0.3.0-rc.4 les rebutja com a `incompatible-version`. Fixa la 0.5.6 explícitament, sobretot mentre un mirall del registre o la memòria cau local encara puguin servir metadades antigues de `latest`. Les mateixes ordres valen a PowerShell, on `$PWD` és el directori actual.
 
 També hi ha una còpia amb scope (`@aleixrocal/dsh-sidepanel-web`) a [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); el paquet canònic és el de npmjs. Per instal·lar el mirall cal un token amb `read:packages` i `@aleixrocal:registry=https://npm.pkg.github.com`. Les versions publicades anteriors a la 0.5.6 no inclouen l'admissió de rc.4 al host.
 

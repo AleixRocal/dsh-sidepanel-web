@@ -4,11 +4,11 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.6] - 2026-12-18
 
 ### Added
 
-- **Verification and contributor guides.** `docs/verification-guide.md` (verification levels, complete test matrix, real rc.4 runtime evidence and the manual Desktop/real-profile checklist), `docs/maintenance-workflow.md` (compatibility record, release/rollback checklist, npm 0.5.5 and pnpm 11 traps), `docs/developing-dsh-plugins.md` (rc.4 host/client contracts, reading the installed `app.asar`, pitfalls) and `docs/usage.md` (architecture, runtime state, troubleshooting), linked from the README's new **Documentation & development** table.
+- **Verification and contributor guides.** `docs/verification-guide.md` (verification levels, complete test matrix, real rc.4 runtime evidence and the manual Desktop/real-profile checklist), `docs/maintenance-workflow.md` (compatibility record, release/rollback checklist, pinned-install and pnpm 11 traps), `docs/developing-dsh-plugins.md` (rc.4 host/client contracts, reading the installed `app.asar`, pitfalls) and `docs/usage.md` (architecture, runtime state, troubleshooting), linked from the README's new **Documentation & development** table.
 - **Executable offline checks.** `scripts/verify-docs.mjs` (`npm run verify:docs`: links, anchors, cited npm scripts, test matrix coverage, version/engine and packaging consistency), `scripts/compatibility.mjs` (`npm run compat`: `compatibility.json` against `package.json`, optional `--host`) and `scripts/doctor.mjs` (`npm run doctor`: read-only checkout, host and profile health; optional `--host-version`, `--asar`, `--profile-root`). All three are zero-dependency and never write to a profile or use the network.
 - **Compatibility record and contributor skill.** `compatibility.json` lists only verified DSH hosts with evidence and an explicit scope: `0.3.0-rc.4` is backed by the offline contracts, the Chromium preview harness, and independent real-runtime verification with the rc.4 CLI, HTTP server and web shell in headless Chrome on a temporary `DSH_HOME`/profile. `skills/dsh-sidepanel-web/SKILL.md` is a short route map for contributors and coding agents.
 
@@ -20,13 +20,13 @@ All notable changes to this project. The format follows
 - **A new `params.url` navigation reaches the carrier in the same render.** When `useTabInfo().tab.navigation` reports a new URL with a bumped revision, the panel no longer hands the carrier one stale `initialUrl` while its own hook already has the new target; that stale render could queue an older navigation that overwrote the new one (the A→B open lost B). The carrier is now seeded from the live params in that render, so the new navigation is not lost. A revision bump whose URL is already the current page is a no-op (`current === wanted`), not another navigation.
 - **DSH 0.3.0-rc.4 composer drafts.** `conversation.createDrafts(sessionId, files, uploadImages)` requires `uploadImages` as its third argument; `DraftWriter` now passes `true` so an annotation image is staged with an upload like the host composer's own attachments instead of remaining an un-uploaded image draft.
 - **Dead settings-section registration removed.** rc.4 no longer ships `installSettingsSection` / `settingsNamespace`; the guarded block that used them was unreachable. The plugin's own configuration page (`plugins.row.config` / `plugins.bundle.config`) and its overrides file remain unchanged.
-- **Local checkout is installable again.** Restored the `assets/` directory (icon, banner, screenshots) and the `LICENSE`, `SECURITY.md` and `CODE_OF_CONDUCT.md` files declared by the package manifest but missing from the workspace checkout.
+- **Packaged files are complete.** Restored the `assets/` directory (icon, banner, screenshots) and the `LICENSE`, `SECURITY.md` and `CODE_OF_CONDUCT.md` files declared by the package manifest but missing from the workspace checkout.
 
 ### Changed
 
 - **Repository artwork refreshed from the current client.** `assets/banner.png` and the four `assets/screenshots/*.png` mockups were regenerated with `npm run mockups` against the rc.4 client and preview harness. They remain fictional Northwind Supply / `example.com` mockups with no real account, customer or GUI capture.
-- **Local build reports `0.5.6` (not published to npm).** It distinguishes the rc.4-repaired local bundle from the published 0.5.5 and the previous workspace copy; `engines.dsh` stays `>=0.2.1-rc.2 <0.4.0-0`.
-- **Docs and packaging follow the rc.4 reality.** `package.json#files` now ships `docs/`, `skills/`, `scripts/` and `compatibility.json`; READMEs, CONTRIBUTING and SECURITY state the real rc.4 route admission, the 13-script offline suite, the Node 22+ floor, local-install instructions (0.5.6 unpublished, npm 0.5.5 refused by rc.4) and the historical status of `docs/browser-integration.md`. The rc.4 record explicitly separates offline/preview checks, real-runtime evidence on a temporary profile, and the Desktop Electron window, `dshDesktop` webview and real desktop profile that remain unexercised.
+- **Release `0.5.6`.** This is the first npm release that supports DSH 0.3.0-rc.4, superseding 0.5.5 whose `engines.dsh` refused rc.4; `engines.dsh` stays `>=0.2.1-rc.2 <0.4.0-0`.
+- **Docs and packaging follow the rc.4 reality.** `package.json#files` now ships `docs/`, `skills/`, `scripts/` and `compatibility.json`; READMEs, CONTRIBUTING and SECURITY state the real rc.4 route admission, the 13-script offline suite, the Node 22+ floor, published-install instructions (pin `dsh-sidepanel-web@0.5.6`; older 0.5.5 is refused by rc.4) and the historical status of `docs/browser-integration.md`. The rc.4 record explicitly separates offline/preview checks, real-runtime evidence on a temporary profile, and the Desktop Electron window, `dshDesktop` webview and real desktop profile that remain unexercised.
 
 ## [0.5.4] - 2026-12-10
 

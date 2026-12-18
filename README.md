@@ -154,7 +154,10 @@ The panel can render a page in two ways. You normally do not need to think about
 ### Install
 
 ```bash
-# from a local clone (recommended while developing; this checkout is 0.5.6)
+# canonical npm package (0.5.6 is the first release with DSH 0.3.0-rc.4 support)
+dsh plugin --profile web add dsh-sidepanel-web@0.5.6
+
+# from a local clone (for development; this checkout is also 0.5.6)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
@@ -167,13 +170,9 @@ dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
 Restart `dsh web` once and refresh the GUI. The **Browser** tab appears in the right-sidebar guide.
 
 > [!IMPORTANT]
-> **0.5.6 is not published to npm.** It is the local working version that adds DSH 0.3.0-rc.4 support (the manifest window `>=0.2.1-rc.2 <0.4.0-0`). The newest npm release, 0.5.5, declares `engines.dsh` `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses it as `incompatible-version`. Until a release with the widened window is published, install from a local clone or a tarball you packed yourself. The same command works in PowerShell, where `$PWD` is the current directory. Once such a release exists, pin it explicitly:
->
-> ```bash
-> dsh plugin --profile web add dsh-sidepanel-web@<version>
-> ```
+> **Use `dsh-sidepanel-web@0.5.6` for DSH 0.3.0-rc.4.** 0.5.6 is the first npm release that adds DSH 0.3.0-rc.4 support and declares `engines.dsh` `>=0.2.1-rc.2 <0.4.0-0`. Older releases, including 0.5.5, declare `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses them as `incompatible-version`. Pin `0.5.6` explicitly, especially while a registry mirror or local cache may still serve older `latest` metadata. The same commands work in PowerShell, where `$PWD` is the current directory.
 
-A scoped copy (`@aleixrocal/dsh-sidepanel-web`) is also published to [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); the canonical package is the npmjs one. Installing the mirror needs a token with `read:packages` and `@aleixrocal:registry=https://npm.pkg.github.com`. Published releases before 0.5.6 do not include the rc.4 host admission.
+A scoped copy (`@aleixrocal/dsh-sidepanel-web`) is also published to [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); the canonical package is the npmjs one. Installing the mirror needs a token with `read:packages` and `@aleixrocal:registry=https://npm.pkg.github.com`. Releases before 0.5.6 do not include the rc.4 host admission.
 
 ### First page
 
@@ -444,7 +443,7 @@ Release notes live in [`CHANGELOG.md`](https://github.com/AleixRocal/dsh-sidepan
 | Guide | What it covers |
 | --- | --- |
 | [Verification guide](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/verification-guide.md) | What each check proves, the full test matrix (offline, composition, Chromium), the real rc.4 runtime evidence on a temporary profile, the manual Desktop/real-profile checklist and cleanup |
-| [Maintenance workflow](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/maintenance-workflow.md) | `compatibility.json` versus the declared window, recording a verified host, release and rollback checklist, the npm 0.5.5 and pnpm 11 traps |
+| [Maintenance workflow](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/maintenance-workflow.md) | `compatibility.json` versus the declared window, recording a verified host, release and rollback checklist, pinned-install, stale-package and pnpm 11 traps |
 | [Developing DSH plugins](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/developing-dsh-plugins.md) | Zero-build bundle shape, rc.4 host admission and client tab/composer contracts, reading the installed `app.asar` read-only, pitfalls |
 | [Architecture and operations](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/usage.md) | Host/client structure, routes, runtime state locations and overrides, troubleshooting table |
 | [Compatibility record](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/compatibility.json) | Machine-readable verified hosts (`0.3.0-rc.4`: offline + preview harness + real rc.4 CLI/server/web-shell runtime on a temporary profile; Desktop GUI/webview not exercised) and the declared window, checked by `scripts/compatibility.mjs` and `scripts/doctor.mjs` |

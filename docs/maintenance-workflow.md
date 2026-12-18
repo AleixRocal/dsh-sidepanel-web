@@ -25,10 +25,10 @@ DSH compares `engines.dsh` with prereleases participating in the range, so
 
 | Item | Value |
 | --- | --- |
-| Working tree version | `0.5.6` (local; **not published to npm** in this round) |
+| Current release | `0.5.6`, published to npm; first release with DSH 0.3.0-rc.4 support |
 | Declared DSH window | `>=0.2.1-rc.2 <0.4.0-0` |
 | Verified host | `0.3.0-rc.4` — offline contracts, Chromium preview harness, and independent real-runtime verification with the rc.4 CLI, HTTP server and web shell in headless Chrome on a temporary `DSH_HOME`/profile; exact scope and evidence in `compatibility.json` |
-| Newest published npm version | `0.5.5`, declares `engines.dsh` `<0.3.0-0`; DSH 0.3.0-rc.4 refuses it with `incompatible-version` |
+| Superseded npm release | `0.5.5`, declares `engines.dsh` `<0.3.0-0`; DSH 0.3.0-rc.4 refuses it with `incompatible-version` |
 | Desktop GUI / real profile | **Not exercised** by the verified-host record: the Electron Desktop window, the `dshDesktop` `<webview>` carrier and a real daily profile remain on the manual checklist in [Verification guide](verification-guide.md); Desktop profile integration is handled separately |
 
 ### Compatibility commands
@@ -150,15 +150,16 @@ authorization or a promise that a release has happened.
 
 ## Known traps
 
-### npm 0.5.5 is not an rc.4 release
+### Older npm releases (0.5.5 and earlier) are not rc.4 releases
 
-The newest published npm release is 0.5.5; its `engines.dsh` is `<0.3.0-0`,
-so DSH 0.3.0-rc.4 refuses it. Installing `dsh-sidepanel-web` from npm without
-a version on rc.4 gets that old manifest. The repaired working tree is 0.5.6
-and is not published. Until a release with the widened window is published,
-install from a local clone (`link:`) or a tarball from `npm pack` (`file:`).
-When a compatible release exists, pin it explicitly instead of relying on
-`latest`.
+Release 0.5.6 is the first published npm version with the widened window
+`>=0.2.1-rc.2 <0.4.0-0`. Older releases, including 0.5.5, declare
+`engines.dsh` `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses them with
+`incompatible-version`. Install `dsh-sidepanel-web@0.5.6` explicitly instead
+of trusting an unpinned `latest`, especially while a registry mirror or local
+cache may still serve older metadata. When a compatible pinned version cannot
+be resolved, install from a local clone (`link:`) or a tarball from
+`npm pack` (`file:`).
 
 ### pnpm 11 blocks dependency install scripts
 
