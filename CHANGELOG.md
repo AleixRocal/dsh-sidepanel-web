@@ -4,6 +4,14 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.7] - 2026-12-29
+
+### Fixed
+
+- **DSH 0.4.0-rc.1 load compatibility.** `engines.dsh` now admits the 0.4 line up to `<0.5.0-0` while keeping the DSH 0.2.1/0.3 baseline. The real 0.4.0-rc.1 runtime had already loaded the host half and rendered the right-sidebar tab once the manifest admitted it; this release records that verification instead of relying on the old declaration.
+- **Verified on the real 0.4.0-rc.1 web runtime.** On a temporary `DSH_HOME` and web-template profile, the real CLI accepted the linked checkout, the server answered the authenticated sidepanel routes, and headless Chrome opened "Navegador con anotaciones", rendered the live page frame and polled status/screenshot/tabs with no client errors. The Electron Desktop window and native carriers remain unexercised and are called out in `compatibility.json`.
+- **Compatibility record and docs.** `compatibility.json` records `0.4.0-rc.1` beside the historical `0.3.0-rc.4` entry; README, SECURITY, CONTRIBUTING, maintenance, verification and the contributor skill describe the published 0.5.7 release and the earlier 0.5.6 baseline. `scripts/verify-docs.mjs` checks the new window and both hosts.
+
 ## [0.5.6] - 2026-12-18
 
 ### Added

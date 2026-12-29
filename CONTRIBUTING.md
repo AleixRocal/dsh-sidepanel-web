@@ -59,7 +59,7 @@ New here? Issues labelled `good first issue` are scoped to be self-contained, an
 ## Development setup
 
 Requirements: Node.js 22+ (the `engines.node` floor in `package.json`), DSH
-0.2.1-rc.2 or newer below 0.4.0 (tested with 0.3.0-rc.4) with the Web profile, and a
+0.2.1-rc.2 or newer below 0.5.0 (tested with 0.3.0-rc.4 and 0.4.0-rc.1) with the Web profile, and a
 Chromium-based browser for the CDP carrier.
 
 ```bash
@@ -71,18 +71,20 @@ dsh plugin --profile web add link:"$PWD"
 Restart `dsh web` after host-side changes. A GUI refresh is enough for
 `lib/client.js`, which is served from the linked directory.
 
-The published package is version **0.5.6**. Install it pinned with
-`dsh plugin --profile web add dsh-sidepanel-web@0.5.6`. Older releases,
-including npm 0.5.5, declare `engines.dsh` `<0.3.0-0` and are refused by DSH
-0.3.0-rc.4; pin `0.5.6` explicitly while a mirror or cache may still serve
-older metadata. For local development, use `link:` (shown above) or pack this
-checkout with `npm pack` and install the tarball using
-`file:<absolute path to the .tgz>`.
+The current release is version **0.5.7**, which declares `engines.dsh`
+`>=0.2.1-rc.2 <0.5.0-0` and is verified on DSH 0.4.0-rc.1. Install it pinned
+with `dsh plugin --profile web add dsh-sidepanel-web@0.5.7`. On DSH
+0.3.0-rc.4, pin the previous release with
+`dsh plugin --profile web add dsh-sidepanel-web@0.5.6`; DSH 0.4.0-rc.1
+refuses 0.5.6 because it declares `<0.4.0-0`, while older releases including
+npm 0.5.5 declare `engines.dsh` `<0.3.0-0` and are refused by DSH 0.3.0-rc.4.
+For local development, use `link:` (shown above) or pack this checkout with
+`npm pack` and install the tarball using `file:<absolute path to the .tgz>`.
 
 The file map and the test matrix are in the README under
 [Development](README.md#development); the carriers are in
 [The two carriers](README.md#the-two-carriers), and the preview harness states in
-`test/preview/README.md`. Verification levels and the live rc.4 checklist are in
+`test/preview/README.md`. Verification levels and the live DSH checklist are in
 [`docs/verification-guide.md`](docs/verification-guide.md). Link those instead
 of describing them again in a PR.
 
@@ -91,11 +93,11 @@ of describing them again in a PR.
 | Command | Proves | Required |
 | --- | --- | --- |
 | `npm run check` | every source file parses (`node --check`) | every PR |
-| `npm test` | 13 offline smoke scripts: URL rules agree in host and client, session key, `/status` cost, stream lifecycle, proxy rewriting, settings overrides, directory browse, cookie jar, human-mode simulation, native webview bridge, build fingerprint/restart notice, and the DSH 0.3.0-rc.4 host-admission contract (`test/rc4-host-smoke.mjs`). No Chromium binary is needed. | every PR |
-| `npm run verify:docs` | relative and own-repository links and anchors resolve; every cited `npm run` exists; every test script is in the verification matrix; version, `engines` and rc.4 wording agree across READMEs, `SECURITY.md`, `compatibility.json` and `package.json` | every PR |
-| `node scripts/compatibility.mjs --host 0.3.0-rc.4` (or `npm run compat` without a host) | one DSH version against the declared window and the verified-host record; exit 0 only when admitted **and** verified | release/upgrade PRs |
-| `node scripts/doctor.mjs --host-version 0.3.0-rc.4` (or `npm run doctor` for the checkout only) | the above plus manifest, Node floor and docs checks; add `--asar <path to resources/app.asar>` to read the packaged host version or `--profile-root <dir>` for a read-only profile check (dependency spec, bundle membership, resolved version) | release/upgrade PRs |
-| `npm run test:ui` | Esc, native Insert and composite attachments in the real client (preview harness); also the rc.4 visibility and draft-upload contracts | when `lib/client.js` or the overlay changes; needs Chromium and React UMD in `test/preview/vendor/` (see [`test/preview/README.md`](test/preview/README.md)) |
+| `npm test` | 13 offline smoke scripts: URL rules agree in host and client, session key, `/status` cost, stream lifecycle, proxy rewriting, settings overrides, directory browse, cookie jar, human-mode simulation, native webview bridge, build fingerprint/restart notice, and the rc.4-shaped host-admission contract (`test/rc4-host-smoke.mjs`). No Chromium binary is needed. | every PR |
+| `npm run verify:docs` | relative and own-repository links and anchors resolve; every cited `npm run` exists; every test script is in the verification matrix; version, `engines` and host wording agree across READMEs, `SECURITY.md`, `compatibility.json` and `package.json` | every PR |
+| `node scripts/compatibility.mjs --host 0.4.0-rc.1` (or `npm run compat` without a host) | one DSH version against the declared window and the verified-host record; exit 0 only when admitted **and** verified | release/upgrade PRs |
+| `node scripts/doctor.mjs --host-version 0.4.0-rc.1` (or `npm run doctor` for the checkout only) | the above plus manifest, Node floor and docs checks; add `--asar <path to resources/app.asar>` to read the packaged host version or `--profile-root <dir>` for a read-only profile check (dependency spec, bundle membership, resolved version) | release/upgrade PRs |
+| `npm run test:ui` | Esc, native Insert and composite attachments in the real client (preview harness); also the rc.4 visibility and draft-upload contracts retained on 0.4 | when `lib/client.js` or the overlay changes; needs Chromium and React UMD in `test/preview/vendor/` (see [`test/preview/README.md`](test/preview/README.md)) |
 | `npm run test:composite` | a real Chromium composite render with pins | when the composite path changes |
 | `npm run smoke` | the host CDP flow against a real Chromium | when `lib/cdp.js`, `lib/service.js` or `lib/launcher.js` change |
 | `npm run mockups` | regenerates `assets/banner.png` and the storefront screenshots | only together with the screenshot rules below |
@@ -192,7 +194,7 @@ that. Concretely:
   maintainer decision, an `engines` review and a migration note in `CHANGELOG.md`.
   The default answer is no, and "no" is a design decision, not a rejection of
   your work.
-- The window in `engines.dsh` (`>=0.2.1-rc.2 <0.4.0-0`) is a compatibility
+- The window in `engines.dsh` (`>=0.2.1-rc.2 <0.5.0-0`) is a compatibility
   promise. Do not widen it to make CI pass locally; test against a version the
   window already claims.
 

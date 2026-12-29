@@ -149,30 +149,33 @@ El panell pot renderitzar una pàgina de dues maneres. Normalment no cal pensar-
 
 ### Requisits
 
-- DSH **0.2.1-rc.2** o superior, per sota de `0.4.0` (inclou DSH 0.3.0-rc.4; perfil Web).
+- DSH **0.2.1-rc.2** o superior, per sota de `0.5.0` (inclou DSH 0.3.0-rc.4 i 0.4.0-rc.1; perfil Web).
 - Node.js **22+**.
 - Un navegador basat en Chromium al host. El plugin detecta Chrome/Chromium; la caché de Chromium de Playwright també funciona.
 
 ### Instal·lació
 
 ```bash
-# paquet canònic npm (la 0.5.6 és la primera versió amb suport a DSH 0.3.0-rc.4)
+# paquet canònic npm (la 0.5.7 suporta DSH 0.4.0-rc.1; la 0.5.6 suporta DSH 0.3.0-rc.4)
+dsh plugin --profile web add dsh-sidepanel-web@0.5.7
+
+# DSH 0.3.0-rc.4
 dsh plugin --profile web add dsh-sidepanel-web@0.5.6
 
-# des d'un clon local (per desenvolupar; aquest checkout també és la 0.5.6)
+# des d'un clon local (per desenvolupar; aquest checkout també és la 0.5.7)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
 
 # o des d'un tarball empaquetat des d'aquest checkout
 npm pack
-dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.7.tgz"
 ```
 
 Reinicia `dsh web` una vegada i refresca la GUI. La pestanya **Navegador** apareix a la guia del panell dret.
 
 > [!IMPORTANT]
-> **Fes servir `dsh-sidepanel-web@0.5.6` amb DSH 0.3.0-rc.4.** La 0.5.6 és la primera versió publicada a npm que afegeix suport a DSH 0.3.0-rc.4 i declara `engines.dsh` `>=0.2.1-rc.2 <0.4.0-0`. Les versions anteriors, inclosa la 0.5.5, declaren `<0.3.0-0`, de manera que DSH 0.3.0-rc.4 les rebutja com a `incompatible-version`. Fixa la 0.5.6 explícitament, sobretot mentre un mirall del registre o la memòria cau local encara puguin servir metadades antigues de `latest`. Les mateixes ordres valen a PowerShell, on `$PWD` és el directori actual.
+> **Fes servir `dsh-sidepanel-web@0.5.7` amb DSH 0.4.0-rc.1.** La 0.5.7 ja és publicada a npm, declara `engines.dsh` `>=0.2.1-rc.2 <0.5.0-0` i està verificada amb 0.4.0-rc.1, conservant la línia base registrada per a 0.3.0-rc.4. La versió anterior, la 0.5.6, declara `<0.4.0-0`, de manera que DSH 0.4.0-rc.1 la rebutja com a `incompatible-version`; amb DSH 0.3.0-rc.4, fixa explícitament la `dsh-sidepanel-web@0.5.6`. Les versions inclosa la 0.5.5 encara declaren `<0.3.0-0` i són rebutjades allí. Fixa la versió compatible explícitament, sobretot mentre un mirall del registre o la memòria cau local encara puguin servir metadades antigues de `latest`. Les mateixes ordres valen a PowerShell, on `$PWD` és el directori actual.
 
 També hi ha una còpia amb scope (`@aleixrocal/dsh-sidepanel-web`) a [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); el paquet canònic és el de npmjs. Per instal·lar el mirall cal un token amb `read:packages` i `@aleixrocal:registry=https://npm.pkg.github.com`. Les versions publicades anteriors a la 0.5.6 no inclouen l'admissió de rc.4 al host.
 
@@ -380,7 +383,7 @@ Les captures formen part del lliurament, així que segueixen una regla dura: **c
 
 ## Seguretat
 
-- **L'admissió de rutes segueix les regles del host.** Amb DSH 0.3.0-rc.4 cada ruta nominal del host es registra amb `auth: "required"`: el host només l'admet amb una sessió DSH viva, abans que s'executi el handler. El prefix del proxy `/api/sidepanel-web/p/` fa servir un selector d'`auth` (`proxyAuth`) que retorna `anonymous` només quan la petició porta la galeta de captura vigent d'aquest procés, comparada en temps constant, i `required` en qualsevol altre cas. Als hosts antics que encara exposen `connection.requestRejection(req)`, el handler continua cridant-lo com a segona comprovació (`denied()`); rc.4 va retirar aquell mètode. El servidor web està lligat a loopback.
+- **L'admissió de rutes segueix les regles del host.** Amb DSH 0.3.0-rc.4 i 0.4.0-rc.1 cada ruta nominal del host es registra amb `auth: "required"`: el host només l'admet amb una sessió DSH viva, abans que s'executi el handler. El prefix del proxy `/api/sidepanel-web/p/` fa servir un selector d'`auth` (`proxyAuth`) que retorna `anonymous` només quan la petició porta la galeta de captura vigent d'aquest procés, comparada en temps constant, i `required` en qualsevol altre cas. Als hosts antics que encara exposen `connection.requestRejection(req)`, el handler continua cridant-lo com a segona comprovació (`denied()`); rc.4 va retirar aquell mètode. El servidor web està lligat a loopback.
 - El proxy reescriptor només accepta **hosts locals/dev** (localhost, `*.local`, rangs privats, loopback i link-local). Les URL públiques es rebutgen i les gestiona el portador CDP, tret que l'origen s'hagi forçat explícitament a la vista nativa.
 - L'iframe natiu corre amb sandbox (`allow-scripts allow-forms allow-same-origin allow-popups` per a pàgines locals). `allow-same-origin` és necessari perquè el document del proxy conservi galetes i API; també vol dir que una pàgina proxificada comparteix l'origen de DSH. Només proxifica pàgines de confiança.
 - **Forçar la vista nativa és un override explícit.** Deixa passar un origen públic pel proxy same-origin; aquella pàgina comparteix l'origen de DSH (DOM, galetes, crides a l'API). La política per defecte continua rebutjant hosts públics. Força només llocs de confiança.
@@ -424,13 +427,13 @@ skills/           skill de contribució que enllaça les guies
 
 ```bash
 npm run check          # node --check de tots els fitxers font
-npm test               # 13 smoke tests offline, inclou l'admissió del host rc.4 (sense Chromium)
-npm run test:rc4-host  # només el contracte d'admissió del host DSH 0.3.0-rc.4
+npm test               # 13 smoke tests offline, inclou l'admissió del host (sense Chromium)
+npm run test:rc4-host  # només el contracte d'admissió amb forma rc.4 (també l'usa 0.4)
 npm run verify:docs    # enllaços, àncores, scripts npm citats, matriu de tests, versions i empaquetatge
 npm run compat         # compatibility.json concorda amb package.json
 npm run doctor         # salut del checkout (versió del host DSH sense avaluar)
-node scripts/compatibility.mjs --host 0.3.0-rc.4     # finestra declarada + registre de hosts verificats
-node scripts/doctor.mjs --host-version 0.3.0-rc.4    # afegeix l'avaluació del host
+node scripts/compatibility.mjs --host 0.4.0-rc.1     # finestra declarada + registre de hosts verificats
+node scripts/doctor.mjs --host-version 0.4.0-rc.1    # afegeix l'avaluació del host
 npm run test:ui        # client real al harness de preview (necessita Chromium i els fitxers vendor del preview)
 npm run test:composite # render compost real amb pins (necessita Chromium)
 npm run smoke          # smoke test del host amb CDP (necessita Chromium)

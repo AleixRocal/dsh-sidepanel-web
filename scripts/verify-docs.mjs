@@ -348,7 +348,7 @@ export function verifyDocs(root = REPO_ROOT) {
   const chain = String(scripts.test || "");
   add(
     "tests",
-    "npm test includes the DSH 0.3.0-rc.4 host contract smoke",
+    "npm test includes the DSH host-admission contract smoke",
     chain.includes("test/rc4-host-smoke.mjs"),
     chain.includes("test/rc4-host-smoke.mjs") ? "" : "test/rc4-host-smoke.mjs is not in the npm test chain",
   );
@@ -410,11 +410,15 @@ export function verifyDocs(root = REPO_ROOT) {
   const staleWindow = [];
   for (const name of readmeFiles) {
     const text = readmes[name];
-    if (!text.includes("0.2.1-rc.2") || !text.includes("0.4.0")) staleWindow.push(`${name}: missing 0.2.1-rc.2 or 0.4.0`);
-    if (/below `0\.3\.0`|per sota de `0\.3\.0`|低于 `0\.3\.0`/.test(text)) staleWindow.push(`${name}: still says the window ends below 0.3.0`);
-    if (!/0\.2\.1-rc\.2/.test(text) || !/0\.4\.0/.test(text)) staleWindow.push(`${name}: requirement line incomplete`);
+    if (!text.includes("0.2.1-rc.2") || !text.includes("0.4.0-rc.1") || !text.includes("0.5.0")) {
+      staleWindow.push(`${name}: missing 0.2.1-rc.2, 0.4.0-rc.1 or 0.5.0`);
+    }
+    if (typeof range === "string" && !text.includes(range)) staleWindow.push(`${name}: missing the exact engines.dsh window ${range}`);
+    if (/below `0\.[34]\.0`|per sota de `0\.[34]\.0`|低于 `0\.[34]\.0`/.test(text)) {
+      staleWindow.push(`${name}: still says the window ends below 0.3.0 or 0.4.0`);
+    }
   }
-  add("versions", "README requirements state the DSH window >=0.2.1-rc.2 <0.4.0 (rc.4 included)", staleWindow.length === 0, staleWindow.join("; "));
+  add("versions", `README requirements state the DSH window ${range} (rc.4 and rc.1 included)`, staleWindow.length === 0, staleWindow.join("; "));
 
   const nodeRange = String((pkg.engines && pkg.engines.node) || "");
   const nodeMatch = /^>=\s*(\d+(?:\.\d+)?)/.exec(nodeRange);
@@ -435,9 +439,9 @@ export function verifyDocs(root = REPO_ROOT) {
   const contributing = readText(join(root, "CONTRIBUTING.md"));
   add(
     "versions",
-    "CONTRIBUTING.md names the exact engines.dsh window and the tested rc.4 host",
-    typeof range === "string" && contributing.includes(range) && contributing.includes("0.3.0-rc.4"),
-    typeof range === "string" && contributing.includes(range) && contributing.includes("0.3.0-rc.4") ? "" : `expected ${JSON.stringify(range)} and 0.3.0-rc.4`,
+    "CONTRIBUTING.md names the exact engines.dsh window and both verified hosts",
+    typeof range === "string" && contributing.includes(range) && contributing.includes("0.3.0-rc.4") && contributing.includes("0.4.0-rc.1"),
+    typeof range === "string" && contributing.includes(range) && contributing.includes("0.3.0-rc.4") && contributing.includes("0.4.0-rc.1") ? "" : `expected ${JSON.stringify(range)}, 0.3.0-rc.4 and 0.4.0-rc.1`,
   );
 
   /* ------------------------------------------------- rc.4 wording / install honesty */
@@ -454,15 +458,15 @@ export function verifyDocs(root = REPO_ROOT) {
   add("docs", "README security sections describe rc.4 route admission, not the legacy requestRejection-only model", drift.length === 0, drift.join("; "));
 
   const install = [];
-  if (!en.includes("dsh-sidepanel-web@0.5.6") || !en.includes("0.5.5") || !en.includes("incompatible-version") || !en.includes("link:") || !en.includes("file:")) {
-    install.push("README.md install section must pin the published dsh-sidepanel-web@0.5.6, warn about older 0.5.5 and show local link:/file: options");
+  if (!en.includes(`dsh-sidepanel-web@${version}`) || !en.includes("dsh-sidepanel-web@0.5.6") || !en.includes("0.5.5") || !en.includes("incompatible-version") || !en.includes("link:") || !en.includes("file:")) {
+    install.push(`README.md install section must pin published dsh-sidepanel-web@${version}, name the previous dsh-sidepanel-web@0.5.6 baseline, the older-0.5.5 refusal and local link:/file: options`);
   }
   for (const [name, text] of [["README.ca.md", ca], ["README.zh.md", zh]]) {
-    if (!text.includes("dsh-sidepanel-web@0.5.6") || !text.includes("0.5.5") || !text.includes("incompatible-version") || !text.includes("link:") || !text.includes("file:")) {
-      install.push(`${name} install section lacks the pinned dsh-sidepanel-web@0.5.6, the older-0.5.5 warning or local link:/file: options`);
+    if (!text.includes(`dsh-sidepanel-web@${version}`) || !text.includes("dsh-sidepanel-web@0.5.6") || !text.includes("0.5.5") || !text.includes("incompatible-version") || !text.includes("link:") || !text.includes("file:")) {
+      install.push(`${name} install section lacks pinned published dsh-sidepanel-web@${version}, the previous dsh-sidepanel-web@0.5.6 baseline, the older-0.5.5 refusal or local link:/file: options`);
     }
   }
-  add("docs", "install instructions pin published 0.5.6 and warn that older npm 0.5.5 is refused", install.length === 0, install.join("; "));
+  add("docs", `install instructions pin published ${version} and distinguish the previous 0.5.6 baseline`, install.length === 0, install.join("; "));
 
   const releaseDrift = [];
   const releaseDocs = [
@@ -474,11 +478,12 @@ export function verifyDocs(root = REPO_ROOT) {
     ["compatibility.json", readText(join(root, "compatibility.json"))],
   ];
   for (const [name, text] of releaseDocs) {
-    if (/0\.5\.6[^\n]{0,80}(?:not (?:yet )?published|not yet on npm|尚未发布|no està publicada)|working copy, not yet on npm|local 0\.5\.6 working copy is not published/i.test(text)) {
-      releaseDrift.push(name);
+    if (!text.includes(version)) releaseDrift.push(`${name}: does not name ${version}`);
+    if (new RegExp(`${version.replace(/\./g, "\\.")}[^\\n]{0,80}(?:not (?:yet )?published|not yet on npm|encara no s'ha publicat|尚未发布|working version)`, "i").test(text)) {
+      releaseDrift.push(`${name}: still says ${version} is unpublished`);
     }
   }
-  add("docs", "published-release wording is current for 0.5.6 (no stale 'not published' claims)", releaseDrift.length === 0, releaseDrift.join(", "));
+  add("docs", `published-release wording is current for ${version}`, releaseDrift.length === 0, releaseDrift.join(", "));
 
   /* ----------------------------------------------- packaging and skill */
   const files = Array.isArray(pkg.files) ? pkg.files : [];

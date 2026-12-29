@@ -1,18 +1,19 @@
 # Verification guide
 
 What each check in this repository proves, what it does not prove, and how to
-verify dsh-sidepanel-web against DSH **0.3.0-rc.4** without touching a daily
-profile.
+verify dsh-sidepanel-web against DSH **0.4.0-rc.1** (with the
+**0.3.0-rc.4** baseline retained in the compatibility record) without touching a daily profile.
 
 The short version: `npm test` is an offline contract suite with no Chromium
 requirement. It cannot prove that a live DSH window renders the panel, so a
-green offline run is necessary, not sufficient. For `0.3.0-rc.4` there is now
-also real-runtime evidence: an independent run installed this checkout with
-the real `@deepseek-ai/dsh` 0.3.0-rc.4 CLI on a temporary `DSH_HOME`/profile,
-exercised the real HTTP server, and loaded the real web shell in headless
-Chrome (see [Real rc.4 runtime evidence](#real-rc4-runtime-evidence)). That run
-did not cover the Electron Desktop window, the `dshDesktop` `<webview>` carrier
-or a real user's desktop profile. Report the levels you actually ran.
+green offline run is necessary, not sufficient. There is real-runtime evidence
+for `0.3.0-rc.4` (historical baseline) and `0.4.0-rc.1` (the current target):
+each run used the real CLI on a temporary `DSH_HOME`/profile, exercised the
+real HTTP server, and loaded the real web shell in headless Chrome (see
+[Real 0.4.0-rc.1 runtime evidence](#real-040-rc1-runtime-evidence) and the rc.4
+section below). Neither run covered the Electron Desktop window, the
+`dshDesktop` `<webview>` carrier or a real user's desktop profile. Report the
+levels you actually ran.
 
 ## Verification levels
 
@@ -22,14 +23,14 @@ or a real user's desktop profile. Report the levels you actually ran.
 | 1. Offline contracts | 13 smoke scripts against stubs, fake hosts, in-process HTTP upstreams and temp directories | `npm test` | no (see `human-smoke` note below) | no |
 | 2. Client composition | The real `lib/client.js` in the preview harness with a mock backend and a real browser | `npm run test:ui` | yes | no |
 | 3. Host + Chromium | Composite screenshot render and the host CDP flow against a real Chromium | `npm run test:composite`, `npm run smoke` | yes | no |
-| 4. Real DSH rc.4 runtime | Real rc.4 CLI installs this checkout with a temporary `DSH_HOME`/throwaway profile; real rc.4 server; real web shell in headless Chrome | independent runtime procedure; result recorded in `compatibility.json` | yes | yes (temporary) |
+| 4. Real DSH runtime | Real 0.4.0-rc.1 (and recorded 0.3.0-rc.4) CLI installs this checkout with a temporary `DSH_HOME`/throwaway profile; real server; real web shell in headless Chrome | independent runtime procedure; result recorded in `compatibility.json` | yes | yes (temporary) |
 | 5. Desktop GUI / real profile | Electron Desktop window, `dshDesktop` `<webview>` carrier and a real profile | manual checklist below | browser on the host | yes |
 
 The offline levels are reproducible on Windows, Linux and macOS with Node 22+
 (the `engines.node` floor in `package.json`). This round was verified with Node
 24.15.0 on Windows; the commands are the same in PowerShell and POSIX shells.
-Level 4 was run for `0.3.0-rc.4`; level 5 remains manual and is not claimed by
-that record.
+Level 4 was run for `0.4.0-rc.1` and is recorded for the `0.3.0-rc.4` baseline;
+level 5 remains manual and is not claimed by either record.
 
 ## What `npm test` runs
 
@@ -156,7 +157,30 @@ The script reads the root `package.json` from the archive header, read-only.
 On an npm or source installation, pass the version reported by that
 installation with `--host-version` instead.
 
-## Real rc.4 runtime evidence
+## Real 0.4.0-rc.1 runtime evidence
+
+The current compatibility record was verified against the installed DSH
+0.4.0-rc.1 runtime with a temporary `DSH_HOME` and a web-template profile
+linked to this 0.5.7 checkout. Full scope and evidence strings are in
+[`compatibility.json`](../compatibility.json); in summary:
+
+- **Install and load.** The real 0.4.0-rc.1 CLI accepted the linked checkout
+  and composed the bundle without `incompatible-version`.
+- **Real routes.** With the temporary host's session cookie,
+  `/api/sidepanel-web/status` returned 200 JSON (`ok: true`) and the live
+  Chromium attached; `/shot`, `/viewport`, `/tabs`, `/annotations/count` and
+  `/stream` returned 200. A probe without the session cookie was refused by
+  the host.
+- **Real web shell.** In headless Chrome the page booted the
+  dsh-sidepanel-web client with no uncaught exceptions, console errors or
+  failed network responses. The right-sidebar guide offered "Navegador con
+  anotaciones"; it opened the "Navegador" tab, displayed the toolbar and live
+  page frame, and polled status/screenshot/tabs successfully.
+- **Not covered.** The Electron Desktop window, `dshDesktop` native carrier,
+  native/embedded app carriers and the user's real desktop profile were not
+  driven in this run. Use the checklist below for those surfaces.
+
+## Real rc.4 runtime evidence (recorded baseline)
 
 Beyond the offline and preview levels, `0.3.0-rc.4` was exercised against the
 real DSH runtime in an independent verification. The exact scope and evidence
@@ -193,7 +217,7 @@ not proof that the Desktop surface or a particular daily profile works;
 Desktop profile integration is handled separately. Use the checklist below
 for those surfaces.
 
-## Live DSH 0.3.0-rc.4 check in an isolated profile
+## Live DSH check in an isolated profile (0.4.0-rc.1 and 0.3.0-rc.4)
 
 The offline suite and the temporary-profile runtime run do not cover a real
 desktop profile or the Electron Desktop window. Use this checklist for those
@@ -201,16 +225,21 @@ surfaces, after an upgrade, before a release, or whenever a report says the
 tab does not load. Do not hand-edit a daily profile or use real
 customer/session data.
 
-1. **Install 0.5.6.** For a published build, pin the compatible version: older
-   releases, including npm 0.5.5, declare `engines.dsh` `<0.3.0-0` and rc.4
-   refuses them.
+1. **Choose the install for your host.** For DSH 0.4.0-rc.1, pin published
+   0.5.7:
+
+   ```bash
+   dsh plugin --profile <name> add dsh-sidepanel-web@0.5.7
+   ```
+
+   For DSH 0.3.0-rc.4, pin 0.5.6 instead. Older releases, including npm 0.5.5,
+   declare `engines.dsh` `<0.3.0-0` and rc.4 refuses them.
 
    ```bash
    dsh plugin --profile <name> add dsh-sidepanel-web@0.5.6
    ```
 
-   To exercise uncommitted local edits instead, link the checkout from its
-   root:
+   To exercise local edits instead, link the checkout from its root:
 
    ```bash
    dsh plugin --profile <name> add link:"$PWD"

@@ -330,7 +330,7 @@ function runChecks(root, options) {
               "profile",
               `installed copy ${installedVersion} admits host ${hostVersion}`,
               admits ? "ok" : "fail",
-              admits ? "" : error || `its engines.dsh ${installedRange} refuses ${hostVersion}; install dsh-sidepanel-web@0.5.6 (or link:/file: this checkout) instead of relying on an older resolved copy`,
+              admits ? "" : error || `its engines.dsh ${installedRange} refuses ${hostVersion}; install a release that admits it or link:/file: this ${pkg.version} checkout instead of relying on an older resolved copy`,
             );
           }
         }

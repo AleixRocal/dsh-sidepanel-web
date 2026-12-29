@@ -4,7 +4,9 @@ The user-facing behaviour of dsh-sidepanel-web is documented in the
 [README](../README.md). This guide is for contributors and coding agents who
 are changing the plugin, porting it to another DSH release, or writing a
 similar zero-dependency DSH Web bundle. It records only contracts exercised by
-this repository against **DSH 0.3.0-rc.4**; when the installed DSH ships its own
+this repository against **DSH 0.3.0-rc.4**; the web runtime surfaces were
+re-checked on **DSH 0.4.0-rc.1** with the scope recorded in
+[`compatibility.json`](../compatibility.json). When the installed DSH ships its own
 plugin-development references, those win for that version.
 
 ## Shape of a zero-build bundle
