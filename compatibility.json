@@ -1,9 +1,9 @@
 {
   "package": "dsh-sidepanel-web",
-  "packageVersion": "0.5.6",
-  "declaredRange": ">=0.2.1-rc.2 <0.4.0-0",
+  "packageVersion": "0.5.7",
+  "declaredRange": ">=0.2.1-rc.2 <0.5.0-0",
   "declaredRangeSource": "package.json#engines.dsh",
-  "matching": "DSH checks engines.dsh with prereleases participating in the range, so 0.3.0-rc.4 satisfies this window. scripts/compatibility.mjs follows the same rule.",
+  "matching": "DSH checks engines.dsh with prereleases participating in the range, so 0.3.0-rc.4 and 0.4.0-rc.1 satisfy this window. scripts/compatibility.mjs follows the same rule.",
   "verifiedHosts": [
     {
       "version": "0.3.0-rc.4",
@@ -22,11 +22,27 @@
         "Real rc.4 web shell in headless Chrome: the boot manifest included dsh-sidepanel-web/client.js; the combined client bundle returned 200 (221378 bytes) with no uncaught exceptions or console errors; the right-sidebar guide showed 'Navegador con anotaciones' and opened the 'Navegador' tab with its toolbar, making real requests to /api/sidepanel-web/{status,shot,annotations/count,tabs}.",
         "Runtime edge cases on rc.4: with no Chrome available (autoLaunch:false) /status returned 200 ok:false, /shot 503 and /start ok:false; a build-stale check against a temporary copy moved stale from false to true with modified lib/client.js; two-session navigation and visibility behaviour were covered by the Chromium preview harness."
       ]
+    },
+    {
+      "version": "0.4.0-rc.1",
+      "verifiedOn": "2026-12-28",
+      "scope": {
+        "offlineAndPreview": "Windows, Node 24.15.0: npm run check, npm test, npm run verify:docs, node scripts/compatibility.mjs --host 0.4.0-rc.1 and npm run test:ui with a local Chromium.",
+        "runtime040": "Real @deepseek-ai/dsh 0.4.0-rc.1 CLI, HTTP server and web shell in headless Chrome, on a temporary DSH_HOME and a throwaway web-template profile linked to this checkout.",
+        "notExercised": "The DSH Desktop Electron window, its dshDesktop native carrier, the native/embedded app carriers and the user's real desktop profile. The three carriers were not driven in a real 0.4 host; the mock-host suites cover their contracts."
+      },
+      "evidence": [
+        "Manifest load: package.json#engines.dsh is >=0.2.1-rc.2 <0.5.0-0; the real 0.4.0-rc.1 CLI accepted dsh-sidepanel-web 0.5.7 in a temporary web-template profile and the running host composed the bundle without incompatible-version.",
+        "Real runtime: a DSH 0.4.0-rc.1 loopback server booted with a temporary DSH_HOME. Without the session cookie /api/sidepanel-web/status returned 401. With the temporary host's session cookie it returned 200 JSON (ok:true, build.version 0.5.7, stale:false), and the panel's own authenticated calls from the real web shell to /status, /shot, /viewport, /tabs, /annotations/count and /stream all returned 200 (the /shot response carried JPEG bytes).",
+        "Real web shell, headless Chrome (1440x1000): the page loaded the dsh-sidepanel-web client with no uncaught exceptions, no console errors and no failed network responses. The right-sidebar guide offered 'Navegador con anotaciones'; opening it created the 'Navegador' tab, rendered the toolbar and live page frame, and the panel polled status/shot/tabs successfully.",
+        "Offline regression: npm test (13 scripts) and npm run verify:docs pass; node scripts/compatibility.mjs --host 0.4.0-rc.1 reports the host both admitted and verified. The unchanged rc.4 admission contract test still requires auth on every named route and admits only the render cookie on the proxy prefix."
+      ]
     }
   ],
   "notes": [
-    "Only 0.3.0-rc.4 is listed in verifiedHosts. A version inside declaredRange is admitted by DSH but is not claimed as verified here until an entry with evidence is added.",
-    "Release 0.5.6 is the first npm release with this widened window and DSH 0.3.0-rc.4 support. Older releases, including 0.5.5, declare engines.dsh '<0.3.0-0' and are refused by DSH 0.3.0-rc.4 with incompatible-version.",
-    "This record separates offline/preview checks, a real rc.4 runtime run on a temporary profile, and Desktop surfaces that remain unexercised (see the scope fields). The rc.4 runtime evidence does not cover the Electron window, the dshDesktop webview carrier or the user's real desktop profile; the manual checklist in docs/verification-guide.md remains for those surfaces."
+    "Only the hosts listed in verifiedHosts are claimed as verified. A version inside declaredRange is admitted by DSH but is not claimed here until an entry with evidence is added.",
+    "Release 0.5.7 is the current npm release (2026-12-29). It widens the DSH window for 0.4.0-rc.1 to <0.5.0-0. The previous release, 0.5.6, declares engines.dsh '>=0.2.1-rc.2 <0.4.0-0' and is refused by DSH 0.4.0-rc.1 with incompatible-version.",
+    "The 0.4.0-rc.1 record separates offline/preview checks from the real temporary-profile CLI/server/web-shell run. It does not claim the Electron window, the dshDesktop native carrier or the native/embedded app carriers; the manual checklist in docs/verification-guide.md remains for those surfaces.",
+    "The 0.3.0-rc.4 entry is the previously recorded baseline; its evidence is retained as written for that host."
   ]
 }

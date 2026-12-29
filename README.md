@@ -147,30 +147,33 @@ The panel can render a page in two ways. You normally do not need to think about
 
 ### Requirements
 
-- DSH **0.2.1-rc.2** or newer, below `0.4.0` (DSH 0.3.0-rc.4 included; Web profile).
+- DSH **0.2.1-rc.2** or newer, below `0.5.0` (DSH 0.3.0-rc.4 and 0.4.0-rc.1 included; Web profile).
 - Node.js **22+**.
 - A Chromium-based browser on the host. The plugin auto-detects Chrome/Chromium; the Playwright Chromium cache also works.
 
 ### Install
 
 ```bash
-# canonical npm package (0.5.6 is the first release with DSH 0.3.0-rc.4 support)
+# canonical npm package (0.5.7 supports DSH 0.4.0-rc.1; 0.5.6 supports DSH 0.3.0-rc.4)
+dsh plugin --profile web add dsh-sidepanel-web@0.5.7
+
+# DSH 0.3.0-rc.4
 dsh plugin --profile web add dsh-sidepanel-web@0.5.6
 
-# from a local clone (for development; this checkout is also 0.5.6)
+# from a local clone (for development; this checkout is also 0.5.7)
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
 
 # or from a tarball packed from this checkout
 npm pack
-dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.7.tgz"
 ```
 
 Restart `dsh web` once and refresh the GUI. The **Browser** tab appears in the right-sidebar guide.
 
 > [!IMPORTANT]
-> **Use `dsh-sidepanel-web@0.5.6` for DSH 0.3.0-rc.4.** 0.5.6 is the first npm release that adds DSH 0.3.0-rc.4 support and declares `engines.dsh` `>=0.2.1-rc.2 <0.4.0-0`. Older releases, including 0.5.5, declare `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses them as `incompatible-version`. Pin `0.5.6` explicitly, especially while a registry mirror or local cache may still serve older `latest` metadata. The same commands work in PowerShell, where `$PWD` is the current directory.
+> **Use `dsh-sidepanel-web@0.5.7` for DSH 0.4.0-rc.1.** 0.5.7 is published to npm, declares `engines.dsh` `>=0.2.1-rc.2 <0.5.0-0` and is verified on 0.4.0-rc.1 while retaining the recorded 0.3.0-rc.4 baseline. The previous release, 0.5.6, declares `<0.4.0-0`, so DSH 0.4.0-rc.1 refuses it as `incompatible-version`; on DSH 0.3.0-rc.4, pin `dsh-sidepanel-web@0.5.6` explicitly. Releases including 0.5.5 declare `<0.3.0-0` and are refused there. Pin the compatible version explicitly, especially while a registry mirror or local cache may still serve older `latest` metadata. The same commands work in PowerShell, where `$PWD` is the current directory.
 
 A scoped copy (`@aleixrocal/dsh-sidepanel-web`) is also published to [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web); the canonical package is the npmjs one. Installing the mirror needs a token with `read:packages` and `@aleixrocal:registry=https://npm.pkg.github.com`. Releases before 0.5.6 do not include the rc.4 host admission.
 
@@ -378,7 +381,7 @@ Screenshots are part of the deliverable, so they follow a hard rule: **no real u
 
 ## Security
 
-- **Route admission follows the host's rules.** Under DSH 0.3.0-rc.4 every named host route registers `auth: "required"`, so the host admits it only with a live DSH session, before the handler runs. The proxy prefix `/api/sidepanel-web/p/` uses an `auth` selector (`proxyAuth`) that returns `anonymous` only when the request carries the current per-process render cookie, compared in constant time, and `required` otherwise. Older hosts that still expose `connection.requestRejection(req)` keep being enforced by the handler's legacy `denied()` check; rc.4 removed that method. The web server is loopback-bound.
+- **Route admission follows the host's rules.** Under DSH 0.3.0-rc.4 and 0.4.0-rc.1 every named host route registers `auth: "required"`, so the host admits it only with a live DSH session, before the handler runs. The proxy prefix `/api/sidepanel-web/p/` uses an `auth` selector (`proxyAuth`) that returns `anonymous` only when the request carries the current per-process render cookie, compared in constant time, and `required` otherwise. Older hosts that still expose `connection.requestRejection(req)` keep being enforced by the handler's legacy `denied()` check; rc.4 removed that method. The web server is loopback-bound.
 - The rewriting proxy only accepts **local/dev hosts** (localhost, `*.local`, private, loopback and link-local ranges). Public URLs are refused and handled by the CDP carrier, unless the origin was explicitly forced into the native view.
 - The native iframe runs sandboxed (`allow-scripts allow-forms allow-same-origin allow-popups` for local proxy pages). `allow-same-origin` is required for the proxy document to keep its cookies and APIs; it also means a proxied page shares the DSH origin. Only proxy pages you trust.
 - **Force native view is an explicit override.** It lets a public origin through the same-origin proxy; that page then shares the DSH origin (DOM, cookies, API calls). The default policy still refuses public hosts. Only force sites you trust.
@@ -422,13 +425,13 @@ skills/           contributor skill that routes into the guides
 
 ```bash
 npm run check          # node --check on every source file
-npm test               # 13 offline smokes, incl. rc.4 host admission (no Chromium needed)
-npm run test:rc4-host  # only the DSH 0.3.0-rc.4 host-admission contract
+npm test               # 13 offline smokes, incl. host admission (no Chromium needed)
+npm run test:rc4-host  # only the rc.4-shaped host-admission contract (also used by 0.4)
 npm run verify:docs    # links, anchors, cited npm scripts, test matrix, versions and packaging
 npm run compat         # compatibility.json agrees with package.json
 npm run doctor         # checkout health (DSH host version not evaluated)
-node scripts/compatibility.mjs --host 0.3.0-rc.4     # declared window + verified-host record
-node scripts/doctor.mjs --host-version 0.3.0-rc.4    # adds the host evaluation
+node scripts/compatibility.mjs --host 0.4.0-rc.1     # declared window + verified-host record
+node scripts/doctor.mjs --host-version 0.4.0-rc.1    # adds the host evaluation
 npm run test:ui        # real client in the preview harness (needs Chromium + preview vendor files)
 npm run test:composite # real Chromium composite render with pins (needs Chromium)
 npm run smoke          # host CDP smoke test against Chromium (needs Chromium)
@@ -442,11 +445,11 @@ Release notes live in [`CHANGELOG.md`](https://github.com/AleixRocal/dsh-sidepan
 
 | Guide | What it covers |
 | --- | --- |
-| [Verification guide](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/verification-guide.md) | What each check proves, the full test matrix (offline, composition, Chromium), the real rc.4 runtime evidence on a temporary profile, the manual Desktop/real-profile checklist and cleanup |
+| [Verification guide](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/verification-guide.md) | What each check proves, the full test matrix (offline, composition, Chromium), the real 0.4.0-rc.1 and recorded rc.4 runtime evidence on temporary profiles, the manual Desktop/real-profile checklist and cleanup |
 | [Maintenance workflow](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/maintenance-workflow.md) | `compatibility.json` versus the declared window, recording a verified host, release and rollback checklist, pinned-install, stale-package and pnpm 11 traps |
 | [Developing DSH plugins](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/developing-dsh-plugins.md) | Zero-build bundle shape, rc.4 host admission and client tab/composer contracts, reading the installed `app.asar` read-only, pitfalls |
 | [Architecture and operations](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/docs/usage.md) | Host/client structure, routes, runtime state locations and overrides, troubleshooting table |
-| [Compatibility record](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/compatibility.json) | Machine-readable verified hosts (`0.3.0-rc.4`: offline + preview harness + real rc.4 CLI/server/web-shell runtime on a temporary profile; Desktop GUI/webview not exercised) and the declared window, checked by `scripts/compatibility.mjs` and `scripts/doctor.mjs` |
+| [Compatibility record](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/compatibility.json) | Machine-readable verified hosts (`0.3.0-rc.4` baseline; `0.4.0-rc.1`: offline checks + real CLI/server/web-shell runtime in headless Chrome on a temporary profile; Desktop GUI/webview not exercised) and the declared window, checked by `scripts/compatibility.mjs` and `scripts/doctor.mjs` |
 | [Plugin-development skill](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/skills/dsh-sidepanel-web/SKILL.md) | Short contributor/agent route map: read-first table, invariants, pre-finish commands |
 | [Contributing](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CONTRIBUTING.md) · [Security policy](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/SECURITY.md) · [Changelog](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/CHANGELOG.md) | PR rules and required checks, threat model and private reporting, release notes |
 | [Preview harness](https://github.com/AleixRocal/dsh-sidepanel-web/blob/main/test/preview/README.md) | Panel states, mock backend, behaviour test and mockup pipeline |

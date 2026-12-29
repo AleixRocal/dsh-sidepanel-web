@@ -149,30 +149,33 @@
 
 ### 要求
 
-- DSH **0.2.1-rc.2** 或更高，低于 `0.4.0`（包含 DSH 0.3.0-rc.4；Web profile）。
+- DSH **0.2.1-rc.2** 或更高，低于 `0.5.0`（包含 DSH 0.3.0-rc.4 与 0.4.0-rc.1；Web profile）。
 - Node.js **22+**。
 - 宿主机上有基于 Chromium 的浏览器。插件会自动检测 Chrome/Chromium；Playwright 的 Chromium 缓存也可以。
 
 ### 安装
 
 ```bash
-# npm 官方包（0.5.6 是首个支持 DSH 0.3.0-rc.4 的发布版本）
+# npm 官方包（0.5.7 支持 DSH 0.4.0-rc.1；0.5.6 支持 DSH 0.3.0-rc.4）
+dsh plugin --profile web add dsh-sidepanel-web@0.5.7
+
+# DSH 0.3.0-rc.4
 dsh plugin --profile web add dsh-sidepanel-web@0.5.6
 
-# 从本地克隆安装（开发用；本检出也是 0.5.6）
+# 从本地克隆安装（开发用；本检出也是 0.5.7）
 git clone https://github.com/AleixRocal/dsh-sidepanel-web
 cd dsh-sidepanel-web
 dsh plugin --profile web add link:"$PWD"
 
 # 或从本检出打包出的 tarball 安装
 npm pack
-dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.6.tgz"
+dsh plugin --profile web add file:"$PWD/dsh-sidepanel-web-0.5.7.tgz"
 ```
 
 重启一次 `dsh web` 并刷新 GUI。右侧边栏的引导里会出现 **浏览器** 标签页。
 
 > [!IMPORTANT]
-> **在 DSH 0.3.0-rc.4 上请使用 `dsh-sidepanel-web@0.5.6`。** 0.5.6 是首个加入 DSH 0.3.0-rc.4 支持并声明 `engines.dsh` 为 `>=0.2.1-rc.2 <0.4.0-0` 的 npm 发布版本。包括 0.5.5 在内的旧版本声明 `<0.3.0-0`，因此 DSH 0.3.0-rc.4 会以 `incompatible-version` 拒绝它们。请显式固定 `0.5.6`，尤其是在镜像源或本地缓存仍可能返回旧的 `latest` 元数据时。同样的命令也适用于 PowerShell，其中 `$PWD` 是当前目录。
+> **在 DSH 0.4.0-rc.1 上请使用 `dsh-sidepanel-web@0.5.7`。** 0.5.7 已发布到 npm，声明 `engines.dsh` 为 `>=0.2.1-rc.2 <0.5.0-0`，已在 0.4.0-rc.1 上验证，同时保留已记录的 0.3.0-rc.4 基线。上一版本 0.5.6 声明 `<0.4.0-0`，会被 DSH 0.4.0-rc.1 以 `incompatible-version` 拒绝；在 DSH 0.3.0-rc.4 上，请显式固定 `dsh-sidepanel-web@0.5.6`。包括 0.5.5 在内的版本仍声明 `<0.3.0-0`，因此在那里会被拒绝。请显式固定兼容版本，尤其是在镜像源或本地缓存仍可能返回旧的 `latest` 元数据时。同样的命令也适用于 PowerShell，其中 `$PWD` 是当前目录。
 
 带 scope 的副本（`@aleixrocal/dsh-sidepanel-web`）也发布在 [GitHub Packages](https://github.com/AleixRocal/dsh-sidepanel-web/pkgs/npm/dsh-sidepanel-web)；规范包仍然是 npmjs 上的那个。安装镜像需要带 `read:packages` 的 token 和 `@aleixrocal:registry=https://npm.pkg.github.com`。0.5.6 之前已发布的版本不包含 rc.4 的宿主路由准入。
 
@@ -380,7 +383,7 @@ DSH Web GUI
 
 ## 安全
 
-- **路由准入遵循宿主机规则。** 在 DSH 0.3.0-rc.4 下，每条具名宿主路由都以 `auth: "required"` 注册：宿主机只在存在有效 DSH 会话时放行，而且是在 handler 运行之前。代理前缀 `/api/sidepanel-web/p/` 使用 `auth` 选择器（`proxyAuth`）：只有请求携带当前进程的截图 Cookie 且常量时间比较通过时才返回 `anonymous`，其余返回 `required`。对于仍暴露 `connection.requestRejection(req)` 的旧宿主机，handler 会继续调用它作为第二道检查（`denied()`）；rc.4 已移除该方法。Web 服务器只绑定回环地址。
+- **路由准入遵循宿主机规则。** 在 DSH 0.3.0-rc.4 与 0.4.0-rc.1 下，每条具名宿主路由都以 `auth: "required"` 注册：宿主机只在存在有效 DSH 会话时放行，而且是在 handler 运行之前。代理前缀 `/api/sidepanel-web/p/` 使用 `auth` 选择器（`proxyAuth`）：只有请求携带当前进程的截图 Cookie 且常量时间比较通过时才返回 `anonymous`，其余返回 `required`。对于仍暴露 `connection.requestRejection(req)` 的旧宿主机，handler 会继续调用它作为第二道检查（`denied()`）；rc.4 已移除该方法。Web 服务器只绑定回环地址。
 - 重写代理默认只接受 **本地/开发主机**（localhost、`*.local`、私有、回环和 link-local 范围）。公共 URL 会被拒绝，交给 CDP 载体 —— 除非该 origin 被显式强制到原生视图。
 - 原生 iframe 在 sandbox 里运行（本地代理页面用 `allow-scripts allow-forms allow-same-origin allow-popups`）。`allow-same-origin` 是代理文档保留 Cookie 和 API 所必需的；这也意味着被代理页面与 DSH 同源。只代理你信任的页面。
 - **强制原生视图是显式覆盖。** 它让公共 origin 走同源代理；该页面因而与 DSH 同源（DOM、Cookie、API 调用）。默认策略仍然拒绝公共主机。只强制你信任的站点。
@@ -424,13 +427,13 @@ skills/           链接到各指南的贡献者 skill
 
 ```bash
 npm run check          # 对所有源文件跑 node --check
-npm test               # 13 个离线 smoke 测试，包含 rc.4 宿主准入（不需要 Chromium）
-npm run test:rc4-host  # 只跑 DSH 0.3.0-rc.4 宿主准入契约
+npm test               # 13 个离线 smoke 测试，包含宿主准入（不需要 Chromium）
+npm run test:rc4-host  # 只跑 rc.4 形态的宿主准入契约（0.4 也适用）
 npm run verify:docs    # 链接、锚点、引用的 npm 脚本、测试矩阵、版本与打包一致性
 npm run compat         # 检查 compatibility.json 与 package.json 是否一致
 npm run doctor         # 检出健康检查（不评估 DSH 宿主版本）
-node scripts/compatibility.mjs --host 0.3.0-rc.4     # 声明窗口 + 已验证宿主记录
-node scripts/doctor.mjs --host-version 0.3.0-rc.4    # 加上宿主版本评估
+node scripts/compatibility.mjs --host 0.4.0-rc.1     # 声明窗口 + 已验证宿主记录
+node scripts/doctor.mjs --host-version 0.4.0-rc.1    # 加上宿主版本评估
 npm run test:ui        # preview harness 中的真实客户端（需要 Chromium 与 preview vendor 文件）
 npm run test:composite # 真实 Chromium 合成渲染，带标注钉（需要 Chromium）
 npm run smoke          # 宿主 CDP smoke 测试（需要 Chromium）

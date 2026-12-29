@@ -18,32 +18,34 @@ compatibility claim and needs a proposal and review; it is never a way to make
 a local install or CI pass.
 
 DSH compares `engines.dsh` with prereleases participating in the range, so
-`>=0.2.1-rc.2 <0.4.0-0` admits `0.3.0-rc.4`. The scripts use the same rule.
+`>=0.2.1-rc.2 <0.5.0-0` admits both `0.3.0-rc.4` and `0.4.0-rc.1`. The scripts use the same rule.
 `docs/developing-dsh-plugins.md` has the DSH-side details of `engines.dsh`.
 
 ### Current record
 
 | Item | Value |
 | --- | --- |
-| Current release | `0.5.6`, published to npm; first release with DSH 0.3.0-rc.4 support |
-| Declared DSH window | `>=0.2.1-rc.2 <0.4.0-0` |
-| Verified host | `0.3.0-rc.4` — offline contracts, Chromium preview harness, and independent real-runtime verification with the rc.4 CLI, HTTP server and web shell in headless Chrome on a temporary `DSH_HOME`/profile; exact scope and evidence in `compatibility.json` |
-| Superseded npm release | `0.5.5`, declares `engines.dsh` `<0.3.0-0`; DSH 0.3.0-rc.4 refuses it with `incompatible-version` |
+| Current release | `0.5.7`, published to npm on 2026-12-29; adds support for DSH 0.4.0-rc.1 |
+| Previous npm release | `0.5.6`; supports DSH 0.3.0-rc.4 and is refused by DSH 0.4.0-rc.1 (`incompatible-version`) |
+| Declared DSH window | `>=0.2.1-rc.2 <0.5.0-0` |
+| Verified hosts | `0.4.0-rc.1` — offline checks, real CLI/server/web shell in headless Chrome on a temporary `DSH_HOME`/profile; `0.3.0-rc.4` — previously recorded offline, preview and real-runtime baseline; exact scope and evidence in `compatibility.json` |
+| Older npm releases | `0.5.5` and earlier declare `engines.dsh` `<0.3.0-0` (0.5.5) or narrower; DSH 0.3.0-rc.4 refuses them |
 | Desktop GUI / real profile | **Not exercised** by the verified-host record: the Electron Desktop window, the `dshDesktop` `<webview>` carrier and a real daily profile remain on the manual checklist in [Verification guide](verification-guide.md); Desktop profile integration is handled separately |
 
 ### Compatibility commands
 
 ```bash
 node scripts/compatibility.mjs                       # record agrees with package.json
-node scripts/compatibility.mjs --host 0.3.0-rc.4     # admitted AND verified -> exit 0
-node scripts/compatibility.mjs --host 0.3.0          # in window, not listed -> exit 1 (unverified)
-node scripts/compatibility.mjs --host 0.4.0-rc.1     # outside window -> exit 1
-node scripts/compatibility.mjs --host 0.3.0-rc.4 --json
+node scripts/compatibility.mjs --host 0.4.0-rc.1     # admitted AND verified -> exit 0
+node scripts/compatibility.mjs --host 0.4.0          # in window, not listed -> exit 1 (unverified)
+node scripts/compatibility.mjs --host 0.5.0-rc.1     # outside window -> exit 1
+node scripts/compatibility.mjs --host 0.3.0-rc.4     # admitted AND previously verified -> exit 0
+node scripts/compatibility.mjs --host 0.4.0-rc.1 --json
 
 node scripts/doctor.mjs                              # checkout health; host "not evaluated"
-node scripts/doctor.mjs --host-version 0.3.0-rc.4
+node scripts/doctor.mjs --host-version 0.4.0-rc.1
 node scripts/doctor.mjs --asar "<path to resources/app.asar>" --json
-node scripts/doctor.mjs --host-version 0.3.0-rc.4 --profile-root "<path to profile dir>"
+node scripts/doctor.mjs --host-version 0.4.0-rc.1 --profile-root "<path to profile dir>"
 ```
 
 Exit codes for both checkers: `0` healthy, `1` a failed or unverified check,
@@ -99,7 +101,7 @@ authorization or a promise that a release has happened.
    npm test
    npm run verify:docs
    node scripts/compatibility.mjs
-   node scripts/doctor.mjs --host-version 0.3.0-rc.4
+   node scripts/doctor.mjs --host-version 0.4.0-rc.1
    ```
 
 3. **Browser-backed checks** for changes that reach them: `npm run test:ui`,
@@ -150,16 +152,18 @@ authorization or a promise that a release has happened.
 
 ## Known traps
 
-### Older npm releases (0.5.5 and earlier) are not rc.4 releases
+### DSH 0.4.0-rc.1 requires published 0.5.7; 0.5.6 is the rc.4 baseline
 
-Release 0.5.6 is the first published npm version with the widened window
-`>=0.2.1-rc.2 <0.4.0-0`. Older releases, including 0.5.5, declare
-`engines.dsh` `<0.3.0-0`, so DSH 0.3.0-rc.4 refuses them with
-`incompatible-version`. Install `dsh-sidepanel-web@0.5.6` explicitly instead
-of trusting an unpinned `latest`, especially while a registry mirror or local
-cache may still serve older metadata. When a compatible pinned version cannot
-be resolved, install from a local clone (`link:`) or a tarball from
-`npm pack` (`file:`).
+Release 0.5.7 is the first published npm version with the
+`>=0.2.1-rc.2 <0.5.0-0` window for DSH 0.4.0-rc.1. Install it as
+`dsh-sidepanel-web@0.5.7`. Release 0.5.6 uses the
+`>=0.2.1-rc.2 <0.4.0-0` window for DSH 0.3.0-rc.4; DSH 0.4.0-rc.1 refuses it
+because the window ends below 0.4.0. Older releases, including 0.5.5, declare
+`<0.3.0-0` and are refused by DSH 0.3.0-rc.4. Pin a compatible release
+explicitly instead of trusting an unpinned `latest`, especially while a
+registry mirror or local cache may still serve older metadata. For local
+development, install the checkout from a local clone (`link:`) or a tarball
+from `npm pack` (`file:`).
 
 ### pnpm 11 blocks dependency install scripts
 
@@ -186,7 +190,7 @@ plugin from a `link:` or `file:` spec needs no build step.
 - DSH keeps imported host modules in memory. Restart DSH after changing host
   files; changing only `lib/client.js` is picked up by a GUI refresh from a
   linked checkout.
-- A profile can still resolve an old copy (for example npm 0.5.5 or a stale
+- A profile can still resolve an old copy (for example npm 0.5.6 or a stale
   `vendor/` copy). `node scripts/doctor.mjs --profile-root <dir>
   --host-version <version>` reads the profile's dependency spec, bundle
   membership, installed package version and installed `engines.dsh` without
@@ -221,7 +225,7 @@ same PR and say why.
 | `scripts/compatibility.mjs` | SemVer window matcher and `compatibility.json` consistency check |
 | `scripts/doctor.mjs` | read-only checkout, host (`--host-version` / `--asar`) and profile (`--profile-root`) health |
 | `compatibility.json` | declared window mirror + verified hosts with evidence |
-| `docs/verification-guide.md` | verification levels, complete test matrix, live rc.4 checklist |
-| `docs/developing-dsh-plugins.md` | rc.4 host and client contracts for plugin work |
+| `docs/verification-guide.md` | verification levels, complete test matrix, live checklist (0.3.0-rc.4 baseline and 0.4.0-rc.1) |
+| `docs/developing-dsh-plugins.md` | rc.4 host and client contracts, re-checked on the 0.4.0-rc.1 web runtime where the compatibility record says so |
 | `docs/usage.md` | architecture, runtime state and troubleshooting |
 | `skills/dsh-sidepanel-web/SKILL.md` | short contributor/agent route map into these guides |

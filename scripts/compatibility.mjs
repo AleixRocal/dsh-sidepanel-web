@@ -13,7 +13,7 @@
  *
  * Usage:
  *   node scripts/compatibility.mjs
- *   node scripts/compatibility.mjs --host 0.3.0-rc.4
+ *   node scripts/compatibility.mjs --host 0.4.0-rc.1
  *   node scripts/compatibility.mjs --host 0.3.0 --json
  *
  * Exit codes:
@@ -22,9 +22,10 @@
  *   1  an inconsistency, an unverified host, or a host outside the window
  *   2  bad command line or unreadable files
  *
- * No network and no writes. The SemVer comparison follows DSH 0.3.0-rc.4:
+ * No network and no writes. The SemVer comparison follows DSH's admission rule:
  * prerelease versions take part in matching, so `>=0.2.1-rc.2 <0.4.0-0`
- * admits `0.3.0-rc.4` (plain `semver.satisfies` with default options would
+ * admitted `0.3.0-rc.4` and `>=0.2.1-rc.2 <0.5.0-0` admits `0.4.0-rc.1`
+ * (plain `semver.satisfies` with default options would
  * exclude prereleases whose major.minor.patch has no comparator of its own).
  */
 import { readFileSync } from "node:fs";
@@ -279,7 +280,7 @@ function usage() {
   return [
     "Usage: node scripts/compatibility.mjs [--host <version>] [--json] [--help]",
     "",
-    "  --host <version>  evaluate one DSH host version (e.g. 0.3.0-rc.4);",
+    "  --host <version>  evaluate one DSH host version (e.g. 0.4.0-rc.1);",
     "                    exit 0 only when the declared window admits it AND",
     "                    compatibility.json lists it as verified",
     "  --json            print machine-readable JSON",
